@@ -1,0 +1,663 @@
+/**
+ * Game: gestiona el mundo, las entidades, las colisiones y el HUD.
+ * Usa el GameLoop y el motor de Controls por composición.
+ */
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.width = canvas.width;
+    this.height = canvas.height;
+
+    // Mundo (sin scroll horizontal, solo vertical)
+    this.worldHeight = this.height * 4;
+    this.gravity = 1400;
+    this.cameraY = 0;
+    this.cameraX = 0;
+
+    // Ciclo día/noche: 24 h de juego comprimidas en 20 min reales
+    // (1 h de juego = 50 s reales). Día 07:00–19:00 (10 min),
+    // noche 19:00–07:00 (10 min). El panel de debug (TAB) lo controla.
+    this.timeOfDay = 7;      // horas de juego (0..24), empieza a las 7am
+    this.timePerHour = 50;   // segundos reales por hora de juego
+    this.timeRunning = true;
+
+    // Zoom con Ctrl (para apuntar con más precisión)
+    this.zoom = 1;
+    this.zoomTarget = 1;
+    this.zoomHotkey = 2; // factor de zoom mientras se mantiene Ctrl
+
+    // Rango máximo de colocación de bloques (en píxeles): 8 bloques
+    this.blockPlaceRange = 8 * 16;
+
+    this.controls = new Controls(canvas).attach();
+    this.entities = [];
+    this.blocks = [];
+    this.blockGrid = new Map(); // key: "gx,gy" -> Block (estáticos)
+
+    // Motor de balas: gestiona proyectiles de jugador y enemigos
+    // (defaults, penetración, daño, balas sólidas)
+    this.bullets = new BulletEngine();
+
+    // Motor de fondos: capas con parallax configurables por JSON
+    // (js/backgrounds/default.json con fallback embebido)
+    this.background = new BackgroundEngine('js/backgrounds/default.json');
+
+    // Números de daño flotantes (jugador, enemigos, bloques).
+    // Animación editable por JSON: js/ui/damageNumbers.json
+    this.floaters = new FloatingTexts('js/ui/damageNumbers.json');
+
+    // Motor de stats: registrar aquí cualquier stat nuevo del personaje
+    this.stats = new StatManager();
+    this.stats.define('moveSpeed', 300);     // píxeles/segundo
+    this.stats.define('fireCooldown', 0.15); // segundos entre disparos
+    this.stats.define('multishot', 1);       // balas por disparo (1..N, repartidas en 180°)
+    this.stats.define('bulletSpeed', 600);   // píxeles/segundo
+
+    // Ejemplo de "item" equipado (al desequipar: this.stats.remove('botas_veloces'))
+    // this.stats.add({ stat: 'moveSpeed', op: 'mul', value: 1.2, source: 'botas_veloces' });
+    // this.stats.add({ stat: 'multishot', op: 'add', value: 2, source: 'cañon_doble' });
+
+    // Motor de armas: se crean/editan desde la UI (tecla E)
+    this.weapons = [];          // arsenal del jugador (máx. 9, iconos 1-9)
+    this.selectedWeapon = null; // arma en edición en la UI
+    this.equippedWeapon = null; // arma activa (la que dispara)
+    const initial = this.createWeapon('Pistola');
+    this.equipWeapon(initial);
+
+    // Límites de seguridad para las cadenas de proyectiles
+    this.maxChainDepth = 6;    // profundidad máxima de la cadena de triggers
+    this.maxProjectiles = 400; // tope total de proyectiles en pantalla
+
+    this.player = new Player(this.width / 2, this.worldHeight - 60);
+    this.add(this.player);
+
+    this.score = 0;
+    this.gameOver = false;
+    this.paused = false; // la UI de inventario pausa el juego
+
+    this.enemyTimer = 0;
+    this.enemyInterval = 1.5; // segundos entre apariciones
+    this.spawnEnemiesEnabled = true;
+
+    this.loop = new GameLoop({
+      update: (dt) => this.update(dt),
+      draw: () => this.draw()
+    });
+  }
+
+  start() {
+    this.loop.start();
+  }
+
+  add(entity) {
+    this.entities.push(entity);
+    return entity;
+  }
+
+  /**
+   * Crea un arma nueva con el siguiente icono libre (1-9) y la selecciona
+   * para editarla. No la equipa (selección ≠ equipar).
+   * @returns {Weapon|null} null si ya hay 9 armas
+   */
+  createWeapon(name) {
+    if (this.weapons.length >= 9) return null;
+    const used = new Set(this.weapons.map((w) => w.icon));
+    let icon = 1;
+    while (used.has(icon)) icon++;
+
+    // Toda arma nueva nace con una 'bala' en el slot 0: sin item 'bala'
+    // la secuencia no tiene eslabones y el arma no puede disparar
+    const slots = new Array(WEAPON_SLOTS).fill(null);
+    slots[0] = BALA_ITEM;
+
+    const weapon = new Weapon({
+      name: name || 'Arma ' + icon,
+      icon,
+      slots
+    });
+    this.weapons.push(weapon);
+    this.selectedWeapon = weapon;
+    return weapon;
+  }
+
+  /**
+   * Equipa un arma: pasa a ser la que dispara y sus mejoras (items
+   * 'upgrade' de sus slots) se aplican al StatManager con su source única.
+   */
+  equipWeapon(weapon) {
+    if (!weapon) return;
+    if (this.equippedWeapon) {
+      this.stats.remove(this.equippedWeapon.statSource);
+    }
+    this.equippedWeapon = weapon;
+    this.weapon = weapon;
+    weapon.syncFromSlots();
+    this.stats.addAll(weapon.upgradeMods);
+  }
+
+  /** Llamar tras editar slots: recalcula triggers/mejoras del arma
+   *  y, si es la equipada, reaplica sus mejoras al StatManager. */
+  refreshWeapon(weapon) {
+    weapon.syncFromSlots();
+    if (this.equippedWeapon === weapon) {
+      this.stats.remove(weapon.statSource);
+      this.stats.addAll(weapon.upgradeMods);
+    }
+  }
+
+  /**
+   * Crea un proyectil (fachada al motor de balas, respeta el tope global).
+   * @returns {Projectile|null}
+   */
+  spawnProjectile(x, y, angle, options = {}) {
+    return this.bullets.spawn(this, x, y, angle, options);
+  }
+
+  screenToWorld(x, y) {
+    return {
+      x: this.cameraX + x / this.zoom,
+      y: this.cameraY + y / this.zoom
+    };
+  }
+
+  get mouseWorld() {
+    return this.screenToWorld(this.controls.mouse.x, this.controls.mouse.y);
+  }
+
+  blockKey(gx, gy) {
+    return gx + ',' + gy;
+  }
+
+  getBlockAtGrid(gx, gy) {
+    return this.blockGrid.get(this.blockKey(gx, gy)) || null;
+  }
+
+  placeBlockAt(worldX, worldY) {
+    // No colocar fuera del mundo
+    if (worldX < 0 || worldX >= this.width || worldY < 0 || worldY >= this.worldHeight) return null;
+    const gx = Math.floor(worldX / 16);
+    const gy = Math.floor(worldY / 16);
+    const key = this.blockKey(gx, gy);
+    if (this.blockGrid.has(key)) return null;
+    // Evitar duplicado si ya hay un bloque dinámico en esa celda
+    const cellX = gx * 16 + 8;
+    const cellY = gy * 16 + 8;
+    for (const b of this.blocks) {
+      if (!b.alive) continue;
+      if (Math.abs(b.x - cellX) < 1 && Math.abs(b.y - cellY) < 1) return null;
+    }
+
+    // Evitar colocar encima del jugador
+    const bx = gx * 16 + 8;
+    const by = gy * 16 + 8;
+    const tmp = { left: bx - 8, right: bx + 8, top: by - 8, bottom: by + 8 };
+    const p = this.player;
+    if (p && p.alive) {
+      const overlap = !(tmp.right <= p.left || tmp.left >= p.right || tmp.bottom <= p.top || tmp.top >= p.bottom);
+      if (overlap) return null;
+
+      // Rango máximo: 8 bloques desde el jugador
+      const dist = Math.hypot(bx - p.x, by - p.y);
+      if (dist > this.blockPlaceRange) return null;
+    }
+
+    const block = new Block(bx, by);
+    // Por defecto no es estático: la física/soporte decidirá si se asienta.
+    // Si al colocar tiene al menos un vecino estático (4 lados), queda estático.
+    if (block.hasStaticNeighbor(this)) {
+      block.snapToGrid(this);
+    }
+    this.blocks.push(block);
+    this.add(block);
+    return block;
+  }
+
+  removeBlockFromGrid(block) {
+    if (block && block._gridKey) {
+      this.blockGrid.delete(block._gridKey);
+      block._gridKey = null;
+    }
+  }
+
+  /** Resuelve colisión simple de un bloque dinámico contra otros bloques. */
+  resolveBlockCollisions(block) {
+    for (const other of this.blocks) {
+      if (other === block || !other.alive) continue;
+      if (!block.intersects(other)) continue;
+
+      // Resolver por el eje de menor penetración
+      const overlapX1 = block.right - other.left;
+      const overlapX2 = other.right - block.left;
+      const overlapY1 = block.bottom - other.top;
+      const overlapY2 = other.bottom - block.top;
+      const minX = Math.min(overlapX1, overlapX2);
+      const minY = Math.min(overlapY1, overlapY2);
+
+      if (minY < minX) {
+        // Resolver vertical
+        if (overlapY1 < overlapY2) {
+          block.y -= overlapY1;
+          if (block.vy > 0) { block.vy = 0; block.onGround = true; }
+        } else {
+          block.y += overlapY2;
+          if (block.vy < 0) block.vy = 0;
+        }
+      } else {
+        // Resolver horizontal
+        if (overlapX1 < overlapX2) {
+          block.x -= overlapX1;
+        } else {
+          block.x += overlapX2;
+        }
+        block.vx = 0;
+      }
+    }
+  }
+
+  /** Crea un enemigo.
+   * - Walkers: spawnean a los lados (caminan).
+   * - Flyers: spawnean a los lados o por arriba (vuelan).
+   */
+  spawnEnemy() {
+    const isFlyer = Math.random() < 0.4; // 40% voladores
+    const m = 24;
+    // Región visible (teniendo en cuenta el zoom)
+    const viewW = this.width / this.zoom;
+    const viewH = this.height / this.zoom;
+    const left = this.cameraX;
+    const right = this.cameraX + viewW;
+    const top = this.cameraY;
+    const bottom = this.cameraY + viewH;
+    const floorY = this.worldHeight - 16;
+    let x, y, side;
+
+    if (isFlyer) {
+      // Voladores: lados o arriba
+      side = Math.floor(Math.random() * 3); // 0=arriba,1=derecha,2=izquierda
+      if (side === 0) {
+        x = left + Math.random() * viewW;
+        y = Math.max(20, top - m);
+      } else if (side === 1) {
+        x = right + m;
+        y = top + Math.random() * Math.max(100, viewH * 0.7);
+      } else {
+        x = left - m;
+        y = top + Math.random() * Math.max(100, viewH * 0.7);
+      }
+    } else {
+      // Caminantes: solo lados, cerca del suelo
+      side = Math.random() < 0.5 ? 1 : 2; // 1=derecha,2=izquierda
+      const spawnY = floorY - 12 - Math.random() * 120; // sobre el suelo
+      if (side === 1) { x = right + m; y = spawnY; }
+      else { x = left - m; y = spawnY; }
+      // clamp dentro del mundo
+      y = Math.max(20, Math.min(floorY - 12, y));
+    }
+
+    const enemy = new Enemy(x, y, { type: isFlyer ? 'flyer' : 'walker' });
+
+    if (isFlyer) {
+      // 50% de los voladores con behaviour especial + disparo
+      if (Math.random() < 0.5) {
+        const pick = Math.floor(Math.random() * 3);
+        if (pick === 0) {
+          enemy.behaviour = new Orbit(this.player, null);
+          enemy.color = '#ffaa00';
+        } else if (pick === 1) {
+          enemy.behaviour = new Wave(new Seek((g) => g.player), {
+            amplitude: 45,
+            wavelength: 70
+          });
+          enemy.color = '#44ffff';
+        } else {
+          enemy.behaviour = new Patrol([
+            { x: Math.random() * this.width, y: Math.random() * (this.worldHeight - 60) + 20 },
+            { x: Math.random() * this.width, y: Math.random() * (this.worldHeight - 60) + 20 }
+          ]);
+          enemy.color = '#88ff44';
+        }
+        enemy.canShoot = true;
+      } else {
+        // Volador simple: persigue al jugador pero sin atravesar bloques
+        enemy.behaviour = new Seek((g) => g.player);
+        enemy.color = '#ff77ff';
+      }
+    } else {
+      // Caminante básico
+      enemy.color = '#ff5555';
+      enemy.canShoot = Math.random() < 0.15; // algunos caminan y disparan
+    }
+
+    this.add(enemy);
+  }
+
+  /** El jugador se quedó sin vida: fin del juego. */
+  onPlayerDeath() {
+    this.gameOver = true;
+    this.loop.stop();
+  }
+
+  update(dt) {
+    if (this.gameOver || this.paused) return;
+
+    // Ciclo día/noche (24 h = 20 min reales)
+    if (this.timeRunning) {
+      this.timeOfDay = (this.timeOfDay + dt / this.timePerHour) % 24;
+    }
+
+    // Deriva de las capas del fondo (nubes moviéndose solas)
+    this.background.update(dt);
+
+    // Cooldown del arma
+    this.weapon.update(dt);
+
+    // Aparición de enemigos (cada vez algo más frecuente)
+    this.enemyTimer -= dt;
+    if (this.enemyTimer <= 0) {
+      this.enemyTimer = this.enemyInterval;
+      if (this.spawnEnemiesEnabled) {
+        this.spawnEnemy();
+        this.enemyInterval = Math.max(0.5, this.enemyInterval - 0.02);
+      }
+    }
+
+    // Actualizar entidades (guardando la posición previa: la usan las
+    // balas sólidas para el bloqueo con deslizamiento)
+    for (const entity of this.entities) {
+      entity.prevX = entity.x;
+      entity.prevY = entity.y;
+      entity.update(dt, this);
+    }
+
+    // Motor de balas: bala↔bala (penetración), bala↔bloques, bala↔jugador/enemigo
+    // y bloqueo de balas sólidas
+    this.bullets.resolveCollisions(this);
+
+    // Bloques en caída infligen daño (como balas) y atraviesan entidades
+    this.resolveFallingBlockDamage(dt);
+
+    // Números de daño flotantes (se generan al recibir daño)
+    this.floaters.update(dt);
+
+    // Limpiar entidades/bloques muertos
+    for (const b of this.blocks) {
+      if (!b.alive) this.removeBlockFromGrid(b);
+    }
+    this.blocks = this.blocks.filter((b) => b.alive);
+    this.entities = this.entities.filter((e) => e.alive);
+
+    // Zoom con Ctrl (suave): mantiene al jugador en el centro de la vista
+    // para que la dirección de apunte no cambie al hacer zoom
+    const keys = this.controls.keys;
+    this.zoomTarget = (keys.has('ControlLeft') || keys.has('ControlRight'))
+      ? this.zoomHotkey
+      : 1;
+    this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 12);
+    if (Math.abs(this.zoomTarget - this.zoom) < 0.001) this.zoom = this.zoomTarget;
+
+    // Cámara vertical (sin scroll horizontal)
+    this.updateCamera();
+  }
+
+  resolveFallingBlockDamage(dt = 0) {
+    for (const block of this.blocks) {
+      if (!block.isFallingHazard()) continue;
+
+      // Cooldown por bloque: no dañar en cada frame (0.5s entre golpes)
+      if (block._hitCd > 0) {
+        block._hitCd -= dt;
+        continue;
+      }
+
+      // Daña al jugador (atraviesa, no se detiene): 60 (rodado 95%–105%)
+      const player = this.player;
+      if (player && player.alive && block.intersects(player)) {
+        if (player.takeDamage(FALLING_BLOCK_DAMAGE, this) > 0) {
+          block._hitCd = 0.5;
+          continue;
+        }
+      }
+
+      // Daña enemigos (60 con número flotante, en vez de muerte instantánea)
+      for (const enemy of this.entities) {
+        if (!(enemy instanceof Enemy) || !enemy.alive) continue;
+        if (!block.intersects(enemy)) continue;
+        if (enemy.takeDamage(FALLING_BLOCK_DAMAGE, this) > 0) {
+          block._hitCd = 0.5;
+        }
+        break;
+      }
+    }
+  }
+
+  /** Fija la hora de juego (0..24, acepta negativos y >24). */
+  setTime(h) {
+    this.timeOfDay = ((h % 24) + 24) % 24;
+  }
+
+  /** ¿Es de noche? (19:00–07:00) */
+  get isNight() {
+    return this.timeOfDay >= 19 || this.timeOfDay < 7;
+  }
+
+  /** Oscurecimiento de la pantalla: 0 (día pleno) .. 0.65 (noche plena).
+   *  Atardecer 19:00→20:00, noche plena 20:00→06:00, amanecer 06:00→07:00. */
+  get darkness() {
+    const h = this.timeOfDay;
+    const MAX = 0.65;
+    if (h >= 7 && h < 19) return 0;
+    if (h >= 19 && h < 20) return MAX * (h - 19);
+    if (h >= 20 || h < 6) return MAX;
+    return MAX * (7 - h);
+  }
+
+  /** Tinte cálido de amanecer/atardecer (0..0.18). */
+  get warmth() {
+    const h = this.timeOfDay;
+    let w = 0;
+    if (h >= 18.5 && h <= 20.5) w = 1 - Math.abs(h - 19.5);
+    else if (h >= 5.5 && h <= 7.5) w = 1 - Math.abs(h - 6.5);
+    return Math.max(0, w) * 0.18;
+  }
+
+  updateCamera() {
+    const viewW = this.width / this.zoom;
+    const viewH = this.height / this.zoom;
+
+    // Vertical: sigue al jugador (0.55 de la vista)
+    const targetY = this.player ? this.player.y - viewH * 0.55 : 0;
+    const maxCamY = Math.max(0, this.worldHeight - viewH);
+    this.cameraY = Math.max(0, Math.min(maxCamY, targetY));
+
+    // Horizontal: centrado en el jugador (a zoom 1 => cameraX 0, sin scroll)
+    const targetX = this.player ? this.player.x - viewW / 2 : 0;
+    const maxCamX = Math.max(0, this.width - viewW);
+    this.cameraX = Math.max(0, Math.min(maxCamX, targetX));
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width, this.height);
+
+    // Fondo (gradiente + capas con parallax y placements en el mundo)
+    // en ESPACIO DE PANTALLA, antes de la transformación del mundo.
+    // La cámara se pasa en coordenadas de mundo; el motor aplica el zoom.
+    this.background.draw(
+      ctx, this.width, this.height,
+      this.cameraX, this.cameraY, this.zoom, this.worldHeight
+    );
+
+    // Mundo (cámara vertical + zoom con Ctrl)
+    ctx.save();
+    ctx.setTransform(
+      this.zoom, 0, 0, this.zoom,
+      -this.cameraX * this.zoom, -this.cameraY * this.zoom
+    );
+
+    // Suelo (banda de 16px: alineada a la grilla de 16x16)
+    ctx.fillStyle = '#3a3a3a';
+    ctx.fillRect(0, this.worldHeight - 16, this.width, 16);
+    ctx.fillStyle = '#5a5a5a';
+    ctx.fillRect(0, this.worldHeight - 16, this.width, 2);
+
+    // Rejilla: solo alrededor del ratón, difuminada en las orillas
+    this.drawMouseGrid(ctx);
+
+    for (const entity of this.entities) {
+      entity.draw(ctx);
+    }
+
+    // Números de daño flotantes (en espacio de mundo, sobre el golpe)
+    this.floaters.draw(ctx);
+
+    // Preview de colocación de bloque
+    this.drawBlockPreview(ctx);
+
+    ctx.restore();
+
+    // Ciclo día/noche: tinte cálido del amanecer/atardecer + oscurecimiento
+    const warm = this.warmth;
+    if (warm > 0) {
+      ctx.fillStyle = `rgba(255, 140, 60, ${warm})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+    const dark = this.darkness;
+    if (dark > 0) {
+      ctx.fillStyle = `rgba(8, 12, 40, ${dark})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    // UI en espacio de pantalla
+    this.drawCrosshair(ctx);
+    this.drawHud(ctx);
+
+    if (this.gameOver) this.drawGameOver(ctx);
+  }
+
+  drawBlockPreview(ctx) {
+    const mw = this.mouseWorld;
+    if (mw.x < 0 || mw.x >= this.width || mw.y < 0 || mw.y >= this.worldHeight) return;
+    const gx = Math.floor(mw.x / 16);
+    const gy = Math.floor(mw.y / 16);
+    const x = gx * 16;
+    const y = gy * 16;
+    const occupied = !!this.getBlockAtGrid(gx, gy);
+
+    // Rango de colocación: 8 bloques desde el jugador
+    const p = this.player;
+    const inRange = !p || !p.alive ||
+      Math.hypot(x + 8 - p.x, y + 8 - p.y) <= this.blockPlaceRange;
+
+    const valid = !occupied && inRange;
+    ctx.fillStyle = valid ? 'rgba(120,220,120,0.18)' : 'rgba(255,80,80,0.20)';
+    ctx.fillRect(x, y, 16, 16);
+    ctx.strokeStyle = valid ? 'rgba(120,220,120,0.7)' : 'rgba(255,80,80,0.7)';
+    ctx.lineWidth = 1 / this.zoom;
+    ctx.strokeRect(x + 0.5 / this.zoom, y + 0.5 / this.zoom, 16 - 1 / this.zoom, 16 - 1 / this.zoom);
+  }
+
+  /**
+   * Rejilla 16x16 visible SOLO alrededor del ratón, en un radio de
+   * 8 bloques (128px), difuminada hacia las orillas (degradado radial).
+   */
+  drawMouseGrid(ctx) {
+    const mw = this.mouseWorld;
+    const r = 8 * 16; // radio en píxeles (8 bloques)
+    if (mw.x < -r || mw.x > this.width + r || mw.y < -r || mw.y > this.worldHeight + r) return;
+
+    // Degradado radial: opaco en el centro, transparente en el borde
+    const grad = ctx.createRadialGradient(mw.x, mw.y, r * 0.2, mw.x, mw.y, r);
+    grad.addColorStop(0, 'rgba(255,255,255,0.12)');
+    grad.addColorStop(0.65, 'rgba(255,255,255,0.07)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1 / this.zoom;
+    ctx.beginPath();
+
+    const x0 = Math.floor((mw.x - r) / 16) * 16;
+    const x1 = mw.x + r;
+    for (let x = x0; x <= x1; x += 16) {
+      if (x < 0 || x > this.width) continue;
+      const sx = x + 0.5 / this.zoom;
+      ctx.moveTo(sx, Math.max(0, mw.y - r));
+      ctx.lineTo(sx, Math.min(this.worldHeight, mw.y + r));
+    }
+
+    const y0 = Math.floor((mw.y - r) / 16) * 16;
+    const y1 = mw.y + r;
+    for (let y = y0; y <= y1; y += 16) {
+      if (y < 0 || y > this.worldHeight) continue;
+      const sy = y + 0.5 / this.zoom;
+      ctx.moveTo(Math.max(0, mw.x - r), sy);
+      ctx.lineTo(Math.min(this.width, mw.x + r), sy);
+    }
+
+    ctx.stroke();
+  }
+
+  drawCrosshair(ctx) {
+    const { x, y } = this.controls.mouse;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.moveTo(x - 12, y);
+    ctx.lineTo(x + 12, y);
+    ctx.moveTo(x, y - 12);
+    ctx.lineTo(x, y + 12);
+    ctx.stroke();
+  }
+
+  drawHud(ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('A/D mover | W/Space saltar | Clic izq disparar | Clic der colocar bloque (8 bloques de alcance) | E: inventario | P: spawn | Ctrl: zoom | TAB: debug', 10, 20);
+    ctx.fillText('Puntos: ' + this.score + ' | Spawn enemigos: ' + (this.spawnEnemiesEnabled ? 'ON' : 'OFF'), 10, 40);
+
+    // Vida del jugador (HP) con barra
+    const hp = this.player ? Math.max(0, Math.ceil(this.player.hp)) : 0;
+    const maxHp = this.player ? this.player.maxHp : 1;
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('Vida: ' + hp + ' / ' + maxHp, 10, 60);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(10, 66, 160, 8);
+    ctx.fillStyle = ratio > 0.5 ? '#7CFC7C' : ratio > 0.25 ? '#ffd27a' : '#ff7a7a';
+    ctx.fillRect(10, 66, 160 * ratio, 8);
+
+    // Stats actuales (con items/modificadores aplicados)
+    ctx.fillStyle = '#aaaaaa';
+    let y = 84;
+    const snapshot = this.stats.snapshot();
+    for (const name of Object.keys(snapshot)) {
+      ctx.fillText(name + ': ' + snapshot[name].toFixed(2), 10, y);
+      y += 18;
+    }
+
+    // Arma equipada y su cadena de munición (secuencia del arma)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('Arma: ' + this.weapon.name, 10, y + 6);
+    const chain = this.weapon?.chainSummary || 
+      (this.weapon && this.weapon.triggers ? this.weapon.triggers.map((t) => t.type).join(' -> ') : '');
+    if (chain) {
+      ctx.fillStyle = '#ffcc66';
+      ctx.fillText('Cadena: ' + chain, 10, y + 24);
+    }
+  }
+
+  drawGameOver(ctx) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.fillStyle = '#ff4444';
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', this.width / 2, this.height / 2 - 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '20px sans-serif';
+    ctx.fillText('Puntos: ' + this.score, this.width / 2, this.height / 2 + 30);
+    ctx.textAlign = 'left';
+  }
+}

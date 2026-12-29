@@ -1,0 +1,10 @@
+{
+  "image": "assets/sprites/bullet.png",
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "columns": 4,
+  "default": "fly",
+  "animations": {
+    "fly": { "frames": [0, 1, 2, 3], "fps": 14, "loop": true }
+  }
+}

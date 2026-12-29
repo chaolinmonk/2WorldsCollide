@@ -1,0 +1,277 @@
+﻿/**
+ * Weapon: motor de armas.
+ *
+ * - Lee sus stats del StatManager del juego (cambian en vivo con items):
+ *     fireCooldown -> segundos entre disparos
+ *     multishot    -> nÃºmero de balas por disparo (repartidas en 180Â°)
+ *     bulletSpeed  -> velocidad de las balas
+ * - `slots` (WEAPON_SLOTS casillas) contienen la secuencia composicional
+ *   que arma el jugador en la UI del inventario. El sistema es
+ *   SECUENCIAL: se lee de izquierda a derecha y TODO modificador va
+ *   ANTES de la bala que configura:
+ *
+ *     [behaviour] [Ã—N] [trigger] â†’ bala â†’ [behaviour] [Ã—N] [trigger] â†’ bala â†’ ...
+ *
+ *   Regla uniforme: behaviour, Ã—N y trigger se acumulan y aplican a la
+ *   PRÃ“XIMA 'bala' de la secuencia; si no hay bala detrÃ¡s, a la Ãºltima.
+ *   Cada 'bala' cierra un eslabÃ³n (stage) con todo lo acumulado.
+ *
+ *   Un behavior va ANTES de la bala que configura (o al final â†’ la Ãºltima).
+ *   Cada 'bala' (incluidas PD/ML, que son balas con props) cierra una
+ *   etapa de la cadena.
+ *
+ *   Un eslabÃ³n sin trigger despuÃ©s = sus balas son simples (fin de la cadena).
+ *   Si el eslabÃ³n tiene trigger, este lanza las balas del eslabÃ³n siguiente
+ *   (cadena anidada).
+ *
+ *   Las mejoras (kind 'upgrade') NO van en la secuencia: viven en
+ *   `upgradeSlots` (UPGRADE_SLOTS casillas aparte) y se recolectan como
+ *   upgradeMods con source = weapon; solo aplican mientras el arma estÃ¡
+ *   equipada (ver Game.equipWeapon / Game.refreshWeapon). TambiÃ©n se
+ *   recolecta el cooldownMod de los triggers temporizador de la secuencia.
+ *
+ *   Cada item de la secuencia tiene un `timeCost` (en ms) que se acumula
+ *   antes de que elarma pueda volver a disparar. Los valores por defecto:
+ *   - bala: 10ms, Ã—N: 30ms, behaviour: 0ms, trigger: 0ms,
+ *   - pared: 100ms, melee: 10ms.
+ *
+ *   AdemÃ¡s, `coolDownReduction` (en ms) permite reducir el cooldown final,
+ *   con un mÃ­nimo de 5ms siempre.
+ *
+ * - Weapon.combine(a, b) fusiona dos armas (secuencial: ambas cadenas).
+ */
+
+/** NÂº de slots de la secuencia por arma (fila superior de la UI).
+  *  La UI muestra 6 por fila; si hay mÃ¡s, crea filas debajo con scroll. */
+const WEAPON_SLOTS = 12;
+
+/** NÂº de slots de MEJORAS por arma: fila aparte (solo kind 'upgrade'),
+  *  fuera de la secuencia. */
+const UPGRADE_SLOTS = 6;
+
+/** Ãtem 'bala' canÃ³nico. Lo usa el arsenal (biblioteca) y es el que
+ *  lleva toda arma nueva en su slot 0: SIN 'bala' el arma no dispara.
+ *  Pared y Melee tambiÃ©n son balas (kind 'bullet' con props). */
+const BALA_ITEM = {
+  id: 'bala',
+  kind: 'bullet',
+  name: 'Bala (la municiÃ³n base del arma)',
+  icon: 'â—'
+};
+
+class Weapon {
+  constructor(options = {}) {
+    this.id = weaponIdCounter++;
+    this.name = options.name ?? 'Pistola';
+    this.icon = options.icon ?? 1; // nÃºmero 1-9 que se muestra en la UI
+    this.cooldownStat = options.cooldownStat ?? 'fireCooldown';
+    this.multishotStat = options.multishotStat ?? 'multishot';
+    this.speedStat = options.speedStat ?? 'bulletSpeed';
+    this.slots = options.slots ?? null; // array de WEAPON_SLOTS items o null (arma sin UI)
+    this.upgradeSlots = options.upgradeSlots ??
+      new Array(UPGRADE_SLOTS).fill(null); // mejoras aparte de la secuencia
+    this.triggers = options.triggers ?? [];
+    this.cooldown = 0; // iniciar en 0 para que ready sea true al nacer
+    this.lastFireTime = 0; // tiempo ms del Ãºltimo disparo
+    this.coolDownReduction = 0; // reducciÃ³n de coolDown en ms (empieza en 0)
+    this.upgradeMods = [];
+    this.chainSummary = ''; // resumen legible de la secuencia (HUD)
+    this.bulletBehaviour = null; // factory del behaviour de las balas
+    this.bulletProps = null;     // props de la 1Âª bala (melee, pared...)
+    // Sin 'bala' en los slots el arma NO dispara (se recalcula en
+    // syncFromSlots; las armas sin UI â€”solo triggersâ€” sÃ­ pueden disparar)
+    this.hasBullet = true;
+
+    if (this.slots) this.syncFromSlots();
+  }
+
+  /** Source Ãºnica de los modificadores de esta arma en el StatManager. */
+  get statSource() {
+    return 'weapon-' + this.id;
+  }
+
+  /**
+   * Interpreta los slots como secuencia SECUENCIAL de izquierda a derecha.
+   *
+   * Regla de los triggers: un trigger se junta con la bala que tiene
+   * DELANTE (si no tiene ninguna â€”hueco inicialâ€”, con la PRIMERA bala) y,
+   * cuando salta, invoca las balas de la etapa siguiente:
+   *
+   *   bala â†’ contacto Ã—9 â†’ ML   (la bala choca e invoca 9 melee)
+   *   CT â†’ bala â†’ Ã—9 â†’ ML       (lo mismo: el CT va con la 1Âª bala)
+   *
+   * El Ã—N se junta con el trigger mÃ¡s cercano: el pendiente de ese hueco
+   * o, si el trigger ya estaba colocado, con el Ãºltimo colocado
+   * (por eso [CT, bala, Ã—9, ML] tambiÃ©n pone Ã—9 al contacto).
+   *
+   * Un behaviour va ANTES de la bala que configura (o al final â†’ la Ãºltima).
+   * Cada 'bala' (incluidas PD/ML, que son balas con props) cierra una
+   * etapa de la cadena.
+   *
+   * Llamar tras cambiar cualquier slot.
+   */
+  syncFromSlots() {
+    if (!this.slots) return;
+
+    // 1) Recorrido secuencial acumulativo
+    const stages = [];
+    let pendBehaviour = null; // behaviour â†’ prÃ³xima 'bala'
+    let pendProps = [];       // items 'property' â†’ prÃ³xima 'bala'
+    // pendTrigger se normaliza siempre a { item: originalTrigger, count: undefined }
+    let pendTrigger = null;   // { item: triggerSlot, count: undefined } o null
+    let pendCount = null;     // Ã—N suelto (para cuando no hay trigger inmediato)
+    let lastGroup = null;     // Ãºltimo grupo {item: {item:..., count:...}, count:...} creado
+    // timeCosts acumulados por slot (en ms), array paralelo a this.slots
+    const slotTimeCosts = [];
+
+    // Consume el trigger/Ã—N pendiente en un stage, creando/actualizando group
+    const consume = (stage) => {
+      if (!pendTrigger) { pendCount = null; return; }
+      // Usar el count de pendTrigger si existe, si no el de pendCount, default 1
+      const c = (pendTrigger.count !== undefined ? pendTrigger.count : pendCount) ?? 1;
+      if (stage.triggers.length > 0) {
+        stage.triggers[stage.triggers.length - 1].count = c;
+      } else {
+        // Guardar el trigger normalizado con su count
+        stage.triggers.push({ item: pendTrigger.item, count: c });
+      }
+      lastGroup = stage.triggers[stage.triggers.length - 1];
+      pendTrigger = null;
+      pendCount = null;
+    };
+
+    for (const item of this.slots) {
+      if (!item) continue;
+      if (item.kind === 'behaviour') {
+        pendBehaviour = item; // se aplica a la prÃ³xima 'bala'
+        // behaviour cuesta 0ms
+        slotTimeCosts.push(0);
+      } else if (item.kind === 'property') {
+        pendProps.push(item); // se acumulan hasta la prÃ³xima 'bala'
+        slotTimeCosts.push(0);
+      } else if (item.kind === 'trigger') {
+        // EstÃ¡ndarizar a {item, count: undefined} para que el Ã—N pueda pegarse despuÃ©s
+        // trigger cuesta 0ms
+        pendTrigger = { item: item, count: undefined };
+        lastGroup = null;
+        slotTimeCosts.push(0);
+      } else if (item.kind === 'multi') {
+        // Ã—N: si hay trigger pendiente sin count asignado, pegarlo a Ã©l;
+        // si hay Ãºltimo group sin count, actualizar su count;
+        // otherwise, guardar pendiente para la prÃ³xima bala.
+        if (pendTrigger && pendTrigger.count === undefined) {
+          pendTrigger.count = item.count;
+        } else if (lastGroup && lastGroup.count === undefined) {
+          lastGroup.count = item.count;
+        } else {
+          pendCount = item.count;
+        }
+        // Ã—N cuesta 30ms
+        slotTimeCosts.push(30);
+      } else if (item.kind === 'bullet') {
+        // La bala cierra el eslabÃ³n: consumir trigger/Ã—N pendientes en la etapa actual
+        // Si aÃºn no hay stages (hueco inicial), consumirlos AQUÃ antes de crear la stage
+        if (stages.length === 0 && pendTrigger && pendTrigger.count !== undefined) {
+          // Incorporar el trigger/Ã—N al stage vacÃ­o que se crearÃ¡ a continuaciÃ³n
+          const ownProps = item.props ? [{ props: item.props }] : [];
+          const allProps = [...pendProps, ...ownProps];
+          const stage = {
+            triggers: [{ item: pendTrigger.item, count: pendTrigger.count }],
+            behaviour: pendBehaviour,
+            bulletIcon: item.icon || 'â—',
+            props: allProps.length
+              ? Object.assign({}, ...allProps.map((p) => p.props))
+              : null,
+            propIcons: pendProps.map((p) => p.icon)
+          };
+          stages.push(stage);
+          pendTrigger = null;
+          pendCount = null;
+          lastGroup = null;
+          continue; // pasar al siguiente item sin volver al loop normal
+        }
+        if (stages.length > 0) consume(stages[stages.length - 1]);
+
+        // Props propias de la bala (PD/ML) se fusionan con las pendientes
+        const ownProps = item.props ? [{ props: item.props }] : [];
+        const allProps = [...pendProps, ...ownProps];
+        const stage = {
+          triggers: lastGroup ? [lastGroup] : [],
+          behaviour: pendBehaviour,
+          bulletIcon: item.icon || 'â—',
+          props: allProps.length
+            ? Object.assign({}, ...allProps.map((p) => p.props))
+            : null,
+          propIcons: pendProps.map((p) => p.icon)
+        };
+        // Asegurar que lastGroup estÃ© en triggers si no lo estaba
+        if (lastGroup && !stage.triggers.includes(lastGroup)) {
+          stage.triggers.push(lastGroup);
+          lastGroup = null;
+        }
+        stages.push(stage);
+
+        pendBehaviour = null;
+        pendProps = [];
+        // Resetear punteros para la prÃ³xima etapa:
+        pendTrigger = null;
+        pendCount = null;
+        lastGroup = null;
+      }
+      // 'upgrade' NO va en la secuencia: vive en upgradeSlots (paso 3)
+      // Si el item no tiene kind reconocido, cost default 0
+      if (item.kind !== 'behaviour' && item.kind !== 'property' &&
+          item.kind !== 'trigger' && item.kind !== 'multi' && item.kind !== 'bullet') {
+        slotTimeCosts.push(0);
+      }
+    }
+
+    // Trigger/behaviour al FINAL de la secuencia (sin bala detrÃ¡s):
+    // van al ÃšLTIMO eslabÃ³n. AsÃ­ [bala, CT], [bala, melee] o
+    // [bala, zigzag] tambiÃ©n funcionan.
+    // Solo aplicar si hay al menos un eslabÃ³n creado.
+    if (stages.length > 0 && (pendTrigger || pendBehaviour || pendProps.length)) {
+      const last = stages[stages.length - 1];
+      if (last) {
+        if (pendTrigger) {
+          if (last.triggers.length > 0) {
+            last.triggers[last.triggers.length - 1].count = pendCount ?? last.triggers[last.triggers.length - 1].count;
+          } else {
+            last.triggers.push({ item: pendTrigger.item, count: pendCount ?? 1 });
+          }
+        }
+        if (pendBehaviour) last.behaviour = pendBehaviour;
+        if (pendProps.length) {
+          last.props = Object.assign({}, last.props || {},
+            ...pendProps.map((p) => p.props));
+          last.propIcons = [...(last.propIcons || []),
+            ...pendProps.map((p) => p.icon)];
+        }
+      }
+      // Sin ningÃºn eslabÃ³n (arma sin 'bala') los modificadores se ignoran
+    }
+
+    // Â¿Tiene 'bala'? Sin ella el arma no puede disparar
+    this.hasBullet = stages.length > 0;
+
+    // Almacenar los timeCosts para usar en el sistema de cooldown
+    this.timeCosts = slotTimeCosts;
+  }
+
+  /** Calcula el tiempo total acumulado (en ms) que debe esperar el arma
+   *  antes de poder volver a disparar, basÃ¡ndose en los timeCosts de
+   *  cada slot en la secuencia (izquierda â†’ derecha). */
+  calculateTotalTime() {
+    if (!this.slots || this.timeCosts.length === 0) return 0;
+    // Suma los timeCosts de todos los slots de la secuencia
+    let total = 0;
+    for (const cost of this.timeCosts) {
+      total += cost; // cada cost ya estÃ¡ en ms
+    }
+    return total;
+  }
+
+  /** Source Ãºnica de los modificadores de esta arma en el StatManager. */
+  get statSource() {
+    return 'weapon-' + this.id;
+  }

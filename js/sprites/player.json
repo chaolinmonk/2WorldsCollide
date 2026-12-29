@@ -1,0 +1,12 @@
+{
+  "image": "assets/sprites/player.png",
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "columns": 8,
+  "default": "idle",
+  "animations": {
+    "idle":  { "frames": [0, 1], "fps": 2, "loop": true, "pingpong": false },
+    "run":   { "frames": [2, 3, 4, 5], "fps": 10, "loop": true },
+    "jump":  { "frames": [6, 7], "fps": 6, "loop": true }
+  }
+}

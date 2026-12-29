@@ -1,0 +1,225 @@
+/**
+ * Jugador: rectángulo con movimiento horizontal y gravedad.
+ * - A/D o flechas: mover horizontal
+ * - W/Space/Flecha arriba: saltar
+ * - Click izquierdo: disparar hacia el mouse (desde los HOMBROS)
+ * - Vida (HP): PLAYER_HP (340). Al recibir daño: número flotante y
+ *   parpadeo de invulnerabilidad breve.
+ */
+class Player extends Entity {
+  constructor(x, y) {
+    super(x, y, 16, 32);
+    this.color = '#00ff88';
+    this.flash = 0; // invulnerabilidad breve al recibir daño
+    // Hitbox 2px menor que el sprite (se dibuja con borde rojo)
+    this.hitboxW = this.w - 2;
+    this.hitboxH = this.h - 2;
+
+    // Vida (constantes en js/combat.js)
+    this.maxHp = PLAYER_HP; // 340
+    this.hp = this.maxHp;
+
+    this.vx = 0;
+    this.vy = 0;
+    this.onGround = false;
+    this.jumpSpeed = 620;
+    this.blockPlaceCooldown = 0;   // timer interno
+    this.blockPlaceDelay = 0.2;     // segundos entre colocaciones (0.05 = 50ms)
+
+    // Sprite (motor de sprites): idle/run/jump. Si falta la imagen,
+    // draw() devuelve false y se dibuja el rectángulo de siempre.
+    this.sprite = SPRITES.createAnimator('player');
+    this.facing = 1; // 1 derecha, -1 izquierda (según el mouse)
+
+    // Apunte: el arma apunta al mouse TODOS LOS MOMENTOS a la altura
+    // de los hombros. aimAngle se recalcula en cada update().
+    this.aimAngle = 0;
+    this.weaponSprite = SPRITES.createAnimator('weapon');
+  }
+
+  /** Punto de disparo/dibujo del arma: hombros (centrado, arriba). */
+  get shoulderPos() {
+    return { x: this.x, y: this.top + 10 };
+  }
+
+  update(dt, game) {
+    const keys = game.controls.keys;
+
+    // Movimiento horizontal
+    let dx = 0;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+
+    const speed = game.stats.get('moveSpeed');
+    this.vx = dx * speed;
+
+    // Salto
+    const wantsJump = keys.has('KeyW') || keys.has('ArrowUp') || keys.has('Space');
+    if (wantsJump && this.onGround) {
+      this.vy = -this.jumpSpeed;
+      this.onGround = false;
+    }
+
+    // Gravedad
+    this.vy += (game.gravity ?? 1400) * dt;
+
+    // Integrar X y resolver colisiones con bloques
+    this.x += this.vx * dt;
+    this.resolveBlockCollisions(game, 'x');
+
+    // Integrar Y y resolver colisiones con bloques
+    this.y += this.vy * dt;
+    this.onGround = false;
+    this.resolveBlockCollisions(game, 'y');
+
+    // Limites del mundo
+    this.x = Math.max(this.w / 2, Math.min(game.width - this.w / 2, this.x));
+
+    const worldH = game.worldHeight ?? game.height;
+    const floorY = worldH - 16; // suelo visual (banda alineada a la grilla)
+    if (this.y + this.h / 2 >= floorY) {
+      this.y = floorY - this.h / 2;
+      this.vy = 0;
+      this.onGround = true;
+    }
+    if (this.y - this.h / 2 < 0) {
+      this.y = this.h / 2;
+      this.vy = 0;
+    }
+
+    // Apunte con el arma a la altura de los HOMBROS (siempre, hacia el mouse)
+    const sp = this.shoulderPos;
+    const mwAim0 = game.mouseWorld;
+    const ax = mwAim0.x - sp.x;
+    const ay = mwAim0.y - sp.y;
+    const aimLen = Math.hypot(ax, ay);
+    if (aimLen > 0) this.aimAngle = Math.atan2(ay, ax);
+
+    // Disparo desde los hombros hacia el mouse (coordenadas de mundo)
+    if (game.controls.isMouseDown(0) && aimLen > 0) {
+      game.weapon.fire(game, sp.x, sp.y, this.aimAngle);
+    }
+
+    // Colocar bloque con click derecho (cooldown configurable)
+    if (this.blockPlaceCooldown > 0) this.blockPlaceCooldown -= dt;
+    if (game.controls.isMouseDown(2) && this.blockPlaceCooldown <= 0) {
+      const mw = game.mouseWorld;
+      game.placeBlockAt(mw.x, mw.y);
+      this.blockPlaceCooldown = this.blockPlaceDelay;
+    }
+
+    if (this.flash > 0) this.flash -= dt;
+
+    // Sprite: animación según estado + dirección de apuntado
+    const mwAim = game.mouseWorld;
+    if (mwAim.x !== this.x) this.facing = mwAim.x > this.x ? 1 : -1;
+    if (this.sprite) {
+      const state = !this.onGround ? 'jump' : (dx !== 0 ? 'run' : 'idle');
+      this.sprite.play(state);
+      this.sprite.update(dt);
+    }
+    // Animación del arma (fogonazo)
+    if (this.weaponSprite) this.weaponSprite.update(dt);
+  }
+
+  resolveBlockCollisions(game, axis) {
+    for (const b of game.blocks) {
+      if (!b.alive) continue;
+      // Los bloques en caída dañan pero atraviesan al jugador (no bloquean)
+      if (b.isFallingHazard && b.isFallingHazard()) continue;
+      // Los bloques estáticos y dinámicos bloquean al jugador
+      if (!this.intersects(b)) continue;
+
+      // Se resuelve con los límites de la HITBOX (no del sprite): si se
+      // resolviera con el sprite (30px) la hitbox (28px) quedaría con 1px
+      // de hueco, no detectaría contacto y el jugador "rebotaría" cada
+      // frame al hundirse y saltar de vuelta (temblor de la hitbox).
+      if (axis === 'x') {
+        if (this.vx > 0) this.x = b.left - this.hitboxW / 2;
+        else if (this.vx < 0) this.x = b.right + this.hitboxW / 2;
+        this.vx = 0;
+      } else {
+        if (this.vy > 0) {
+          this.y = b.top - this.hitboxH / 2;
+          this.vy = 0;
+          this.onGround = true;
+        } else if (this.vy < 0) {
+          this.y = b.bottom + this.hitboxH / 2;
+          this.vy = 0;
+        }
+      }
+    }
+  }
+
+  /**
+   * Recibe daño. El valor SIEMPRE se rueda entre 95% y 105% del
+   * indicado (rollDamage), la vida baja PRIMERO y después aparece el
+   * número flotante. Tiene invulnerabilidad breve (flash) para que un
+   * contacto o ráfaga no vacíe la vida de un solo golpe.
+   * @param {number} amount daño base (sin rodar)
+   * @param {Game} [game] para números flotantes y muerte
+   * @returns {number} daño realmente aplicado (0 si no contó)
+   */
+  takeDamage(amount, game) {
+    if (!this.alive) return 0;
+    if (this.flash > 0) return 0; // invulnerable
+    const dmg = rollDamage(typeof amount === 'number' ? amount : 0);
+    if (dmg <= 0) return 0;
+
+    // 1) la entidad recibe el daño primero...
+    this.hp -= dmg;
+    this.flash = 0.8;
+    // 2) ...y DESPUÉS salta el número flotante
+    if (game && game.floaters) {
+      game.floaters.spawn(this.x, this.top, dmg, 'player');
+    }
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.destroy();
+      if (game && game.onPlayerDeath) game.onPlayerDeath();
+    }
+    return dmg;
+  }
+
+  /** Dibuja el arma en los hombros, rotada hacia el apunte (aimAngle). */
+  drawWeapon(ctx) {
+    const sp = this.shoulderPos;
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(this.aimAngle);
+    // Apuntando a la izquierda: que el arma no quede del revés
+    if (Math.cos(this.aimAngle) < 0) ctx.scale(1, -1);
+
+    let drawn = false;
+    if (this.weaponSprite) {
+      // El sprite apunta a la derecha: se centra un poco adelante del hombro
+      drawn = this.weaponSprite.draw(ctx, 7, 0, 18, 18, false);
+    }
+    if (!drawn) {
+      // Fallback: pistola rectangular simple (mismo color de siempre)
+      ctx.fillStyle = '#2b2b33';
+      ctx.fillRect(0, -2, 13, 4);
+      ctx.fillStyle = '#55555e';
+      ctx.fillRect(9, -3, 4, 6);
+      ctx.fillStyle = '#74543a';
+      ctx.fillRect(2, 1, 3, 5);
+    }
+    ctx.restore();
+  }
+
+  draw(ctx) {
+    const blink = this.flash > 0 && Math.floor(this.flash * 10) % 2 === 0;
+    let drawn = false;
+    if (!blink && this.sprite) {
+      // Sprite 16x16 estirado al cuerpo (16x32); flip según dirección
+      drawn = this.sprite.draw(ctx, this.x, this.y, this.w, this.h, this.facing < 0);
+    }
+    if (!drawn) {
+      ctx.fillStyle = blink ? '#ffffff' : this.color;
+      ctx.fillRect(this.left, this.top, this.w, this.h);
+    }
+    // Arma a la altura de los hombros, apuntando al mouse
+    this.drawWeapon(ctx);
+    this.drawHitbox(ctx); // hitbox (2px menor) marcada en rojo
+  }
+}

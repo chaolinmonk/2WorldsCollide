@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Rect Shooter</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <!-- Motor -->
+  <script src="js/controls.js"></script>
+  <script src="js/loop.js"></script>
+  <script src="js/entity.js"></script>
+  <!-- Constantes de vida/daño + rollDamage (95%–105%) -->
+  <script src="js/combat.js"></script>
+  <script src="js/stats/statManager.js"></script>
+
+  <!-- Motor de behaviours (movimientos matemáticos) -->
+  <script src="js/behaviour/behaviour.js"></script>
+  <script src="js/behaviour/moveTo.js"></script>
+  <script src="js/behaviour/straight.js"></script>
+  <script src="js/behaviour/seek.js"></script>
+  <script src="js/behaviour/gravityHoming.js"></script>
+  <script src="js/behaviour/wave.js"></script>
+  <script src="js/behaviour/orbit.js"></script>
+  <script src="js/behaviour/patrol.js"></script>
+
+  <!-- Armas -->
+  <script src="js/weapons/spread.js"></script>
+  <script src="js/weapons/projectile.js"></script>
+  <script src="js/weapons/weapon.js"></script>
+
+  <!-- Motor de balas (proyectiles de jugador y enemigos) -->
+  <script src="js/bullets/bulletEngine.js"></script>
+
+  <!-- UI -->
+  <script src="js/ui/arsenal.js"></script>
+  <!-- Números de daño flotantes (usa loadJsonSync de arsenal.js) -->
+  <script src="js/ui/floatingText.js"></script>
+  <script src="js/ui/inventoryUI.js"></script>
+  <script src="js/ui/debugUI.js"></script>
+
+  <!-- Motores de sprites y fondos (usan loadJsonSync de arsenal.js) -->
+  <script src="js/sprites/spriteEngine.js"></script>
+  <script src="js/backgrounds/backgroundEngine.js"></script>
+
+  <!-- Entidades -->
+  <script src="js/entities/player.js"></script>
+  <script src="js/entities/enemy.js"></script>
+  <script src="js/entities/block.js"></script>
+
+  <!-- Juego -->
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

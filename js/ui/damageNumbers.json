@@ -1,0 +1,18 @@
+{
+  "duration": 0.85,
+  "rise": 26,
+  "startFontSize": 7,
+  "maxFontSize": 16,
+  "shakeAmplitude": 2.5,
+  "shakeFrequency": 14,
+  "offsetY": -16,
+  "fontFamily": "monospace",
+  "fontWeight": "bold",
+  "outline": "rgba(0,0,0,0.85)",
+  "outlineWidth": 2,
+  "colors": {
+    "player": "#ff5f6d",
+    "enemy": "#ffd93d",
+    "block": "#ffffff"
+  }
+}

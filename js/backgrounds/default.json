@@ -1,0 +1,36 @@
+{
+  "gradient": {
+    "direction": "vertical",
+    "stops": [
+      "0% #3480BF",
+      "59% #B0F5F1",
+      "100% #FCB045"
+    ]
+  },
+  "layers": [
+    {
+      "image": "assets/bg/clouds.png",
+      "speed": 0.15,
+      "opacity": 0.8,
+      "drift": 6,
+      "placements": [
+        { "x": -160, "y": -80, "w": 1600, "h": 1100, "repeat": "both" }
+      ]
+    },
+    {
+      "image": "assets/bg/mountains.png",
+      "speed": 0.45,
+      "opacity": 0.55,
+      "placements": [
+        { "x": -64, "y": 70, "w": 1420, "repeat": "x" }
+      ]
+    },
+    {
+      "image": "assets/bg/hills.png",
+      "speed": 1,
+      "opacity": 1,
+      "placements": [
+        { "x": -32, "y": 0, "w": 1360, "repeat": "x" }
+      ]    }
+  ]
+}

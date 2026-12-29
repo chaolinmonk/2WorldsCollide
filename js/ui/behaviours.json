@@ -1,0 +1,72 @@
+[
+  {
+    "id": "zigzag",
+    "kind": "behaviour",
+    "name": "Zigzag: onda perpendicular suave",
+    "icon": "ZG",
+    "behaviour": {
+      "type": "wave",
+      "base": { "type": "straight" },
+      "amplitude": 30,
+      "wavelength": 60
+    }
+  },
+  {
+    "id": "wave50",
+    "kind": "behaviour",
+    "name": "Onda fuerte: amplitud 50px, onda 20px",
+    "icon": "WD",
+    "behaviour": {
+      "type": "wave",
+      "base": { "type": "straight" },
+      "amplitude": 50,
+      "wavelength": 20
+    }
+  },
+  {
+    "id": "homing",
+    "kind": "behaviour",
+    "name": "Persecución (homing): va al enemigo más cercano",
+    "icon": "HM",
+    "behaviour": {
+      "type": "seek",
+      "target": "nearestEnemy"
+    }
+  },
+  {
+    "id": "gravity-homing",
+    "kind": "behaviour",
+    "name": "Homing gravitacional (hoyo negro): atracción suave, más fuerte de cerca",
+    "icon": "GH",
+    "behaviour": {
+      "type": "gravityHoming",
+      "target": "nearestEnemy",
+      "range": 350,
+      "strength": 20000
+    }
+  },
+  {
+    "id": "orbitb",
+    "kind": "behaviour",
+    "name": "Órbita en espiral desde el disparo",
+    "icon": "OR",
+    "behaviour": {
+      "type": "orbit",
+      "x": null,
+      "y": null,
+      "spiral": true
+    }
+  },
+  {
+    "id": "zigzag-homing",
+    "kind": "behaviour",
+    "name": "Homing zigzagueante",
+    "icon": "ZH",
+    "behaviour": {
+      "type": "wave",
+      "base": { "type": "seek", "target": "nearestEnemy" },
+      "amplitude": 40,
+      "wavelength": 50
+    }
+  }
+]

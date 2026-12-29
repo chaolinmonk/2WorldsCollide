@@ -1,0 +1,213 @@
+[
+  {
+    "id": "bala",
+    "kind": "bullet",
+    "name": "Bala (la munición base del arma) — daño 40",
+    "icon": "●",
+    "props": {
+      "damage": 40
+    },
+    "timeCost": 10
+  },
+  {
+    "id": "pared_veloz",
+    "kind": "bullet",
+    "name": "Pared: 5 balas redondas r20, pen 20, sólidas y veloces — daño 35",
+    "icon": "PV",
+    "props": {
+      "formation": "wall",
+      "damage": 35,
+      "bulletPenetration": 20,
+      "isSolid": true,
+      "speed": 300,
+      "w": 40,
+      "h": 40
+    },
+    "timeCost": 100
+  },
+  {
+    "id": "Laser",
+    "kind": "bullet",
+    "name": "Laser: Literalmente bala muy rápida y dura poco — daño 50",
+    "icon": "LA",
+    "props": {
+      "shape": "square",
+      "damage": 50,
+      "bulletPenetration": 20,
+      "isSolid": true,
+      "speed": 3000,
+      "w": 100,
+      "h": 10,
+      "lifetime": 100
+    },
+    "timeCost": 100
+  },
+  {
+    "id": "pared",
+    "kind": "bullet",
+    "name": "Pared: 5 balas redondas r20, pen 20, sólidas y estáticas — daño 30",
+    "icon": "PD",
+    "props": {
+      "formation": "wall",
+      "damage": 30,
+      "bulletPenetration": 20,
+      "isSolid": true,
+      "speed": 0,
+      "w": 40,
+      "h": 40
+    },
+    "timeCost": 100
+  },
+  {
+    "id": "melee",
+    "kind": "bullet",
+    "name": "Melee: cuadrado 20x20 a 300px/s (lifetime 200ms) — daño 45",
+    "icon": "ML",
+    "props": {
+      "shape": "square",
+      "damage": 45,
+      "w": 20,
+      "h": 20,
+      "speed": 300,
+      "lifetime": 200
+    },
+    "timeCost": 10
+  },
+  {
+    "id": "bala-homing",
+    "kind": "bullet",
+    "name": "Bala con homing gravitacional (personalidad propia) — daño 40",
+    "icon": "H●",
+    "props": {
+      "w": 20,
+      "h": 20,
+      "damage": 40,
+      "speed": 400,
+      "lifetime": 2000
+    },
+    "timeCost": 10,
+    
+    "behaviourId": "gravity-homing"
+  },
+  {
+    "id": "mining",
+    "kind": "property",
+    "name": "Mining: la munición rompe y empuja bloques (sin él, no los toca)",
+    "icon": "M",
+    "props": {
+      "Mining": true
+    },
+    "timeCost": 0
+  },
+  {
+    "id": "trig-contact",
+    "kind": "trigger",
+    "name": "Trigger: contacto (al chocar)",
+    "icon": "CT",
+    "type": "contact",
+    "timeCost": 0
+  },
+  {
+    "id": "timer100",
+    "kind": "trigger",
+    "name": "Trigger: temporizador 0.1s (recarga +50%)",
+    "icon": "100",
+    "type": "timer",
+    "time": 0.1,
+    "cooldownMod": { "op": "mul", "value": 1.5 },
+    "timeCost": 0
+  },
+  {
+    "id": "timer300",
+    "kind": "trigger",
+    "name": "Trigger: temporizador 0.3s (recarga +20%)",
+    "icon": "300",
+    "type": "timer",
+    "time": 0.3,
+    "cooldownMod": { "op": "mul", "value": 1.2 },
+    "timeCost": 0
+  },
+  {
+    "id": "timer600",
+    "kind": "trigger",
+    "name": "Trigger: temporizador 0.6s (recarga -20%)",
+    "icon": "600",
+    "type": "timer",
+    "time": 0.6,
+    "cooldownMod": { "op": "mul", "value": 0.8 },
+    "timeCost": 0
+  },
+  {
+    "id": "timer1k",
+    "kind": "trigger",
+    "name": "Trigger: temporizador 1s (recarga -50%)",
+    "icon": "1K",
+    "type": "timer",
+    "time": 1,
+    "cooldownMod": { "op": "mul", "value": 0.5 },
+    "timeCost": 0
+  },
+  {
+    "id": "multi2",
+    "kind": "multi",
+    "name": "Multiplicar x2 balas (180°)",
+    "icon": "x2",
+    "count": 2,
+    "spread": 180,
+    "timeCost": 30
+  },
+  {
+    "id": "multi3",
+    "kind": "multi",
+    "name": "Multiplicar x3 balas (180°)",
+    "icon": "x3",
+    "count": 3,
+    "spread": 180,
+    "timeCost": 30
+  },
+  {
+    "id": "multi5",
+    "kind": "multi",
+    "name": "Multiplicar x5 balas (180°)",
+    "icon": "x5",
+    "count": 5,
+    "spread": 180,
+    "timeCost": 30
+  },
+  {
+    "id": "multi9",
+    "kind": "multi",
+    "name": "Multiplicar x9 balas (180°)",
+    "icon": "x9",
+    "count": 9,
+    "spread": 180,
+    "timeCost": 30
+  },
+  {
+    "id": "multi4-360",
+    "kind": "multi",
+    "name": "Multiplicar x4 balas (360° anillo)",
+    "icon": "O4",
+    "count": 4,
+    "spread": 360,
+    "timeCost": 30
+  },
+  {
+    "id": "multi8-360",
+    "kind": "multi",
+    "name": "Multiplicar x8 balas (360° anillo)",
+    "icon": "O8",
+    "count": 8,
+    "spread": 360,
+    "timeCost": 30
+  },
+  {
+    "id": "multi3-90",
+    "kind": "multi",
+    "name": "Multiplicar x3 balas (90° cono)",
+    "icon": "c3",
+    "count": 3,
+    "spread": 90,
+    "timeCost": 30
+  }
+]

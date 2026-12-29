@@ -1,0 +1,44 @@
+[
+  {
+    "id": "ms1",
+    "kind": "upgrade",
+    "name": "+1 proyectil por disparo",
+    "icon": "+1",
+    "modifiers": [{ "stat": "multishot", "op": "add", "value": 1 }]
+  },
+  {
+    "id": "ms2",
+    "kind": "upgrade",
+    "name": "+2 proyectiles por disparo",
+    "icon": "+2",
+    "modifiers": [{ "stat": "multishot", "op": "add", "value": 2 }]
+  },
+  {
+    "id": "cd8",
+    "kind": "upgrade",
+    "name": "-20% enfriamiento de disparo",
+    "icon": "C8",
+    "modifiers": [{ "stat": "fireCooldown", "op": "mul", "value": 0.8 }]
+  },
+  {
+    "id": "cd5",
+    "kind": "upgrade",
+    "name": "-50% enfriamiento de disparo",
+    "icon": "C5",
+    "modifiers": [{ "stat": "fireCooldown", "op": "mul", "value": 0.5 }]
+  },
+  {
+    "id": "bs5",
+    "kind": "upgrade",
+    "name": "+50% velocidad de bala",
+    "icon": "B5",
+    "modifiers": [{ "stat": "bulletSpeed", "op": "mul", "value": 1.5 }]
+  },
+  {
+    "id": "bs2",
+    "kind": "upgrade",
+    "name": "+100% velocidad de bala",
+    "icon": "B2",
+    "modifiers": [{ "stat": "bulletSpeed", "op": "mul", "value": 2 }]
+  }
+]

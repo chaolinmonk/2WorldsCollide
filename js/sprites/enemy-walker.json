@@ -1,0 +1,11 @@
+{
+  "image": "assets/sprites/enemy-walker.png",
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "columns": 6,
+  "default": "walk",
+  "animations": {
+    "walk": { "frames": [0, 1, 2, 3], "fps": 8, "loop": true },
+    "idle": { "frames": [4, 5], "fps": 2, "loop": true }
+  }
+}
