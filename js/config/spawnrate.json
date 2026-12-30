@@ -1,8 +1,10 @@
 {
-  "_comment": "Spawn rate por hora y dia (editable). La tasa va de minSpawnRate (minimo del dia, a las 12:00) hasta maxSpawnRate (maximo, a las 00:00) con curva coseno suave. Cada dia que pasa (al pasar medianoche) el maximo sube dailyMaxIncrease hasta maxSpawnRateCap, y los enemigos ganan enemyHpGrowthPerDay de vida por dia (compuesto: dia 1 = +5%, dia 2 = +10.25%...). Se lee al arrancar el juego/sala.",
+  "_comment": "Spawn rate y vida de enemigos por hora y dia (editable). La tasa va de minSpawnRate (minimo del dia, a las 12:00) hasta maxSpawnRate (maximo, a las 00:00) con curva coseno suave. Cada dia que pasa (al pasar medianoche) el maximo sube dailyMaxIncrease hasta maxSpawnRateCap, y los enemigos ganan enemyHpGrowthPerDay de vida por dia (compuesto: dia 1 = +5%, dia 2 = +10.25%...). La vida base al empezar (dia 0) es walkerHp para caminantes y flyerHp para voladores. Se lee al arrancar el juego/sala.",
   "minSpawnRate": 0.1,
   "maxSpawnRate": 0.5,
   "maxSpawnRateCap": 4,
   "dailyMaxIncrease": 1,
-  "enemyHpGrowthPerDay": 0.05
+  "enemyHpGrowthPerDay": 0.05,
+  "walkerHp": 85,
+  "flyerHp": 60
 }

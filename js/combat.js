@@ -15,9 +15,11 @@
  *       (ENEMY_BLOCK_DAMAGE_FACTOR = 0.7).
  */
 
-// Vidas (HP) de las entidades
-const PLAYER_HP = 340;  // jugador
-const ENEMY_HP = 600;   // enemigos
+// Vidas (HP) de las entidades — fallbacks; la vida de los enemigos es
+// editable en js/config/spawnrate.json (walkerHp/flyerHp + crecimiento)
+const PLAYER_HP = 340;     // jugador
+const ENEMY_HP = 85;       // caminantes (walkers)
+const ENEMY_FLYER_HP = 60; // voladores (flyers)
 
 // Daños de los enemigos
 const ENEMY_CONTACT_DAMAGE = 60;  // al chocar con el jugador

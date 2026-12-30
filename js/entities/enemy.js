@@ -4,8 +4,10 @@
  * - flyer: vuela, puede usar behaviours, pero NO atraviesa bloques ni el piso.
  *
  * Ningún enemigo puede atravesar bloques ni el piso del juego.
- * Vida: ENEMY_HP (600). Al recibir daño: número flotante + barra de vida.
- * Al chocar con el jugador inflige ENEMY_CONTACT_DAMAGE (60) y muere.
+ * Vida: walkers ENEMY_HP (85) / flyers ENEMY_FLYER_HP (60); al nacer en
+ * spawnEnemy se sobreescribe con el crecimiento diario (+5%/día, ver
+ * js/config/spawnrate.json). Al recibir daño: número flotante + barra de
+ * vida. Al chocar con el jugador inflige ENEMY_CONTACT_DAMAGE (60) y muere.
  */
 class Enemy extends Entity {
   constructor(x, y, options = {}) {
@@ -15,8 +17,8 @@ class Enemy extends Entity {
     this.color = options.color ?? '#ff44ff';
     this.behaviour = options.behaviour ?? null;
 
-    // Vida (constantes en js/combat.js)
-    this.maxHp = options.hp ?? ENEMY_HP; // 600
+    // Vida base por tipo (fallback); spawnEnemy pasa la del día actual
+    this.maxHp = options.hp ?? (this.type === 'flyer' ? ENEMY_FLYER_HP : ENEMY_HP);
     this.hp = this.maxHp;
 
     // Hitbox 2px menor que el sprite (borde rojo en el dibujado)

@@ -18,7 +18,9 @@ const SPAWN_CONFIG_DEFAULTS = {
   maxSpawnRate: 0.5,        // enemigos/s a las 00:00 (día 0)
   maxSpawnRateCap: 4,       // tope del máximo al acumular días
   dailyMaxIncrease: 1,      // +al máximo por día que pasa
-  enemyHpGrowthPerDay: 0.05 // +5% de vida por día (compuesto)
+  enemyHpGrowthPerDay: 0.05, // +5% de vida por día (compuesto)
+  walkerHp: 85,             // vida base de los caminantes (día 0)
+  flyerHp: 60               // vida base de los voladores (día 0)
 };
 
 let _spawnConfig = null;
@@ -426,7 +428,7 @@ class Game {
 
     const enemy = new Enemy(x, y, {
       type: isFlyer ? 'flyer' : 'walker',
-      hp: this.enemyHp() // +5% por día transcurrido (spawnrate.json)
+      hp: this.enemyHp(isFlyer ? 'flyer' : 'walker') // +5% por día (JSON)
     });
 
     if (isFlyer) {
@@ -616,11 +618,14 @@ class Game {
     return cfg.minSpawnRate + (this.nightMaxRate() - cfg.minSpawnRate) * t;
   }
 
-  /** Vida de los enemigos que nacen hoy: +enemyHpGrowthPerDay por día
-   *  (compuesto) sobre ENEMY_HP base (spawnrate.json). */
-  enemyHp() {
+  /** Vida de los enemigos que nacen hoy: base por tipo (walker 85 /
+   *  flyer 60 en spawnrate.json) × (1+enemyHpGrowthPerDay)^día. */
+  enemyHp(type = 'walker') {
     const cfg = spawnConfig();
-    return ENEMY_HP * Math.pow(1 + cfg.enemyHpGrowthPerDay, this.day);
+    const base = type === 'flyer'
+      ? (cfg.flyerHp ?? ENEMY_FLYER_HP)
+      : (cfg.walkerHp ?? ENEMY_HP);
+    return base * Math.pow(1 + cfg.enemyHpGrowthPerDay, this.day);
   }
 
   /** ¿Es de noche? (19:00–07:00) */

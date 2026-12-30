@@ -77,6 +77,8 @@ assert.strictEqual(scfg.maxSpawnRate, 0.5, 'máximo (00:00, día 0) = 0.5/s');
 assert.strictEqual(scfg.maxSpawnRateCap, 4, 'tope del máximo = 4/s');
 assert.strictEqual(scfg.dailyMaxIncrease, 1, 'el máximo sube +1 por día');
 assert.strictEqual(scfg.enemyHpGrowthPerDay, 0.05, 'vida enemiga +5% por día');
+assert.strictEqual(scfg.walkerHp, 85, 'walker = 85 hp al empezar');
+assert.strictEqual(scfg.flyerHp, 60, 'flyer = 60 hp al empezar');
 
 game.day = 0;
 game.setTime(0);
@@ -93,20 +95,21 @@ assert.ok(Math.abs(game.enemySpawnRate() - 3.5) < 1e-9, 'día 3 → 3.5/s');
 game.day = 10;
 assert.ok(Math.abs(game.enemySpawnRate() - 4) < 1e-9, 'día 10 → tope 4/s');
 
-// vida de enemigos: +5% compuesto por día y aplicada al nacer
+// vida de enemigos: base por tipo +5% compuesto por día, aplicada al nacer
 game.day = 0;
-assert.ok(Math.abs(game.enemyHp() - 600) < 1e-9, 'día 0 → 600 hp');
+assert.ok(Math.abs(game.enemyHp('walker') - 85) < 1e-9, 'día 0 → walker 85 hp');
+assert.ok(Math.abs(game.enemyHp('flyer') - 60) < 1e-9, 'día 0 → flyer 60 hp');
 game.day = 2;
 assert.ok(
-  Math.abs(game.enemyHp() - 600 * 1.05 * 1.05) < 1e-6,
+  Math.abs(game.enemyHp('walker') - 85 * 1.05 * 1.05) < 1e-6,
   'día 2 → +5% compuesto'
 );
 game.spawnEnemy();
 const newborn = game.entities[game.entities.length - 1];
 assert.ok(newborn instanceof E.Enemy, 'spawnEnemy añade un enemigo');
 assert.ok(
-  Math.abs(newborn.maxHp - 661.5) < 1e-6,
-  `spawnEnemy aplica la vida del día (${newborn.maxHp})`
+  Math.abs(newborn.maxHp - game.enemyHp(newborn.type)) < 1e-6,
+  `spawnEnemy aplica la vida del día (${newborn.type} → ${newborn.maxHp})`
 );
 game.day = 0;
 
