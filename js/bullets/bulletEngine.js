@@ -111,12 +111,166 @@ class BulletEngine {
   }
 
   /**
+   * Mueve una bala desde (fromX,fromY) hasta (toX,toY) en subpasos (máx 6px)
+   * resolviendo colisión con bloques en cada paso. Evita tunneling.
+   * - Bala normal: al chocar aplica daño al bloque y onContact() (muere).
+   * - Bala bouncy: rebota, conserva tiempo/distancia restante (puede rebotar
+   *   varias veces en el mismo tick).
+   */
+  _moveBulletWithBlockCollisions(bullet, game, fromX, fromY, toX, toY) {
+    const maxStep = 6; // < mitad de un bloque de 16px
+    let dx = toX - fromX;
+    let dy = toY - fromY;
+    let dist = Math.hypot(dx, dy);
+    if (dist === 0) {
+      bullet.x = toX; bullet.y = toY;
+      return;
+    }
+
+    let x = fromX;
+    let y = fromY;
+    let dirX = dx / dist;
+    let dirY = dy / dist;
+    let remaining = dist;
+    let bounces = 0;
+    const maxBounces = 8; // tope por tick para no colgar
+
+    while (remaining > 1e-6 && bullet.alive) {
+      const step = Math.min(maxStep, remaining);
+      const nx = x + dirX * step;
+      const ny = y + dirY * step;
+
+      // probar colisión de bloque en la posición candidata
+      bullet.x = nx;
+      bullet.y = ny;
+
+      // rebote en bordes del mundo (bouncy)
+      if (bullet.bouncy) {
+        const worldH = game.worldHeight ?? game.height;
+        let bouncedWorld = false;
+        const ratioW = Math.max(0, bullet.bouncynessRatio ?? 1);
+        if (bullet.left < 0) { bullet.x += -bullet.left; bullet.bounce('x', ratioW); bouncedWorld = true; }
+        else if (bullet.right > game.width) { bullet.x -= (bullet.right - game.width); bullet.bounce('x', ratioW); bouncedWorld = true; }
+        if (bullet.top < 0) { bullet.y += -bullet.top; bullet.bounce('y', ratioW); bouncedWorld = true; }
+        else if (bullet.bottom > worldH) { bullet.y -= (bullet.bottom - worldH); bullet.bounce('y', ratioW); bouncedWorld = true; }
+        if (bouncedWorld) {
+          x = bullet.x; y = bullet.y; dirX = bullet.dirX; dirY = bullet.dirY;
+          bounces++;
+          remaining = (remaining - step) * ratioW;
+          if (remaining <= 1e-6 || bullet.speed <= 0) break;
+          continue;
+        }
+      }
+
+      let hitBlock = null;
+      for (const block of game.blocks) {
+        if (!block.alive) continue;
+        if (bullet.intersects(block)) { hitBlock = block; break; }
+      }
+
+      if (!hitBlock) {
+        x = nx; y = ny;
+        remaining -= step;
+        continue;
+      }
+
+      // --- impacto con bloque ---
+      const canBreak = bullet.owner === 'enemy' || bullet.Mining === true;
+      let destroyedBlock = false;
+      if (canBreak) {
+        const base = typeof bullet.damage === 'number' ? bullet.damage : DEFAULT_BULLET_DAMAGE;
+        const amount = bullet.owner === 'enemy' ? base * ENEMY_BLOCK_DAMAGE_FACTOR : base;
+        destroyedBlock = hitBlock.takeBulletDamage(amount, game);
+
+        // Empujar 1px en dirección de la bala y activar física si sale de grilla
+        const mag = Math.hypot(dirX, dirY) || 1;
+        hitBlock.push((dirX / mag) * 1, (dirY / mag) * 1);
+        if (!hitBlock.static) game.removeBlockFromGrid(hitBlock);
+        if (destroyedBlock) game.removeBlockFromGrid(hitBlock);
+
+        if (destroyedBlock) {
+          // bloque roto: seguir avanzando (no rebota)
+          x = nx; y = ny;
+          remaining -= step;
+          continue;
+        }
+      }
+
+      if (bullet.bouncy && bounces < maxBounces) {
+        // colocar en el punto de impacto (retroceder al borde del bloque)
+        const overlapX1 = bullet.right - hitBlock.left;
+        const overlapX2 = hitBlock.right - bullet.left;
+        const overlapY1 = bullet.bottom - hitBlock.top;
+        const overlapY2 = hitBlock.bottom - bullet.top;
+        const minX = Math.min(overlapX1, overlapX2);
+        const minY = Math.min(overlapY1, overlapY2);
+        const ratio = Math.max(0, bullet.bouncynessRatio ?? 1);
+        // volver a la posición previa al paso y aplicar rebote
+        bullet.x = x;
+        bullet.y = y;
+        if (minX < minY) {
+          bullet.x += (overlapX1 < overlapX2 ? -overlapX1 : overlapX2);
+          bullet.bounce('x', ratio);
+        } else {
+          bullet.y += (overlapY1 < overlapY2 ? -overlapY1 : overlapY2);
+          bullet.bounce('y', ratio);
+        }
+        x = bullet.x;
+        y = bullet.y;
+        // nueva dirección de marcha
+        dirX = bullet.dirX;
+        dirY = bullet.dirY;
+        bounces++;
+        // consumimos este paso y escalamos la distancia restante por ratio
+        // (la velocidad cambió: en el mismo tiempo recorre menos/más)
+        remaining = (remaining - step) * ratio;
+        if (remaining <= 1e-6 || bullet.speed <= 0) break;
+        continue;
+      }
+
+      // no bouncy (o sin rebotes): impacto normal
+      bullet.x = nx;
+      bullet.y = ny;
+      bullet.onContact(game);
+      return;
+    }
+
+    // posición final
+    if (bullet.alive) {
+      bullet.x = x;
+      bullet.y = y;
+    }
+  }
+
+  /**
    * Resuelve todos los choques de proyectiles del frame.
    * Llamar DESPUÉS de actualizar las entidades (usa prevX/prevY para
    * el bloqueo de las balas sólidas).
    */
   resolveCollisions(game) {
     const bullets = this._bullets(game);
+
+    // ---- 0) CCD de movimiento bala ↔ bloques (evita tunneling) ----
+    // Projectile.update() ya movió la bala en un salto; rehacemos el tramo
+    // prev->actual en subpasos para detectar impactos intermedios.
+    for (const bullet of bullets) {
+      if (!bullet.alive) continue;
+      const prevX = bullet.prevX ?? bullet.x;
+      const prevY = bullet.prevY ?? bullet.y;
+      const toX = bullet.x;
+      const toY = bullet.y;
+      // solo si realmente se movió
+      if (prevX === toX && prevY === toY) {
+        // estática: chequear solape directo (ej. pared colocada sobre bloque)
+        for (const block of game.blocks) {
+          if (!block.alive || !bullet.intersects(block)) continue;
+          bullet.onContact(game);
+          break;
+        }
+        continue;
+      }
+      this._moveBulletWithBlockCollisions(bullet, game, prevX, prevY, toX, toY);
+    }
 
     // ---- 1) bala ↔ bala: daño cruzado de penetración ----
     for (let i = 0; i < bullets.length; i++) {
@@ -141,81 +295,7 @@ class BulletEngine {
       }
     }
 
-    // ---- 2) bala ↔ bloques ----
-    // REGLAS:
-    //   - bala del JUGADOR sin "Mining": NO rompe NI empuja el bloque
-    //     (la bala simplemente muere al chocar, como siempre).
-    //   - bala del JUGADOR con "Mining": rompe y empuja (daño completo).
-    //   - bala ENEMIGA: siempre rompe, con el daño -30%.
-    // El bloque recibe `damage` (no bulletPenetration: eso es bala↔bala).
-    for (const bullet of bullets) {
-      if (!bullet.alive) continue;
-      for (const block of game.blocks) {
-        if (!block.alive) continue;
-        if (!bullet.intersects(block)) continue;
-
-        const isEnemyBullet = bullet.owner === 'enemy';
-        const canBreak = isEnemyBullet || bullet.Mining === true;
-
-        if (canBreak) {
-          const base = typeof bullet.damage === 'number'
-            ? bullet.damage
-            : DEFAULT_BULLET_DAMAGE;
-          const amount = isEnemyBullet
-            ? base * ENEMY_BLOCK_DAMAGE_FACTOR  // enemigos: -30%
-            : base;
-
-          // Daño al bloque (95%–105% rodado dentro de takeBulletDamage)
-          const destroyed = block.takeBulletDamage(amount, game);
-
-          // Empujar px en dirección de la bala y activar física si sale de grilla
-          const dirX = bullet.dirX ?? Math.cos(bullet.angle || 0);
-          const dirY = bullet.dirY ?? Math.sin(bullet.angle || 0);
-          const mag = Math.hypot(dirX, dirY) || 1;
-          block.push((dirX / mag) * 1, (dirY / mag) * 1);
-
-          // Si el bloque era estático y lo movimos, sacarlo de la grilla
-          if (!block.static) {
-            game.removeBlockFromGrid(block);
-          }
-          // Si murió, también quitarlo de la grilla
-          if (destroyed) {
-            game.removeBlockFromGrid(block);
-          }
-
-          // Si rompió el bloque, la bala sigue (no rebota ni se destruye).
-          if (destroyed) {
-            continue;
-          }
-        }
-
-        // Bala bouncy: rebota contra el bloque (no se destruye).
-        if (bullet.bouncy) {
-          const overlapX1 = bullet.right - block.left;
-          const overlapX2 = block.right - bullet.left;
-          const overlapY1 = bullet.bottom - block.top;
-          const overlapY2 = block.bottom - bullet.top;
-          const minX = Math.min(overlapX1, overlapX2);
-          const minY = Math.min(overlapY1, overlapY2);
-          const ratio = Math.max(0, bullet.bouncynessRatio ?? 1);
-          if (minX < minY) {
-            // rebote horizontal (normal en X)
-            bullet.x += (overlapX1 < overlapX2 ? -overlapX1 : overlapX2);
-            bullet.bounce('x', ratio);
-          } else {
-            // rebote vertical (normal en Y)
-            bullet.y += (overlapY1 < overlapY2 ? -overlapY1 : overlapY2);
-            bullet.bounce('y', ratio);
-          }
-          break;
-        }
-
-        // La bala impacta contra el bloque: dispara trigger de contacto y muere
-        // (también sin Mining: el bloque sigue siendo sólido para las balas)
-        bullet.onContact(game);
-        break;
-      }
-    }
+    // (la colisión bala↔bloques se resolvió en el paso CCD de arriba)
 
     // ---- 3) bala ↔ entidades: matriz de daño ----
     // Regla de jugadores: la banda 'player' no daña a jugadores salvo

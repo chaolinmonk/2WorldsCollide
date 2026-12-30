@@ -129,22 +129,8 @@ class Projectile extends Entity {
 
     const worldH = game.worldHeight ?? game.height;
     if (this.bouncy) {
-      // Rebote en bordes del mundo (misma lógica de ratio que en bloques)
-      const ratio = Math.max(0, this.bouncynessRatio ?? 1);
-      if (this.left < 0) {
-        this.x += -this.left;
-        this.bounce('x', ratio);
-      } else if (this.right > game.width) {
-        this.x -= (this.right - game.width);
-        this.bounce('x', ratio);
-      }
-      if (this.top < 0) {
-        this.y += -this.top;
-        this.bounce('y', ratio);
-      } else if (this.bottom > worldH) {
-        this.y -= (this.bottom - worldH);
-        this.bounce('y', ratio);
-      }
+      // Rebote en bordes del mundo: lo resuelve el CCD (BulletEngine) para
+      // que sea consistente con el rebote en bloques y no túnel.
     } else if (this.isOutOfWorld(game.width, worldH)) {
       // Si quedan triggers de temporizador pendientes, estallan en el
       // borde visible (posición recortada al canvas) en lugar de morir
