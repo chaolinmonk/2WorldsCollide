@@ -193,16 +193,22 @@ class BulletEngine {
     for (const bullet of bullets) {
       if (!bullet.alive) continue;
 
-      // Bala vs jugador: la del jugador no le hace daño (salvo selfDamage)
-      const player = game.player;
-      if (player && player.alive && bullet.intersects(player)) {
+      // Bala vs jugadores: la del jugador no les hace daño (salvo selfDamage)
+      const players = game.alivePlayers
+        ? game.alivePlayers()
+        : (game.player ? [game.player] : []);
+      let hitPlayer = false;
+      for (const player of players) {
+        if (!player.alive || !bullet.intersects(player)) continue;
         if (bullet.owner !== 'player' || bullet.selfDamage) {
           // takeDamage rueda el 95%–105% y muestra el número flotante
           player.takeDamage(bullet.damage, game);
           bullet.destroy();
-          continue;
+          hitPlayer = true;
         }
+        break; // con esta bala ya no hay más jugadores que comprobar
       }
+      if (hitPlayer) continue;
 
       // Bala vs enemigos: la del enemigo no les hace daño (salvo selfDamage)
       for (const enemy of game.entities) {

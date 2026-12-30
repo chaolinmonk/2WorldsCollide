@@ -3,7 +3,12 @@
  * Usa el GameLoop y el motor de Controls por composición.
  */
 class Game {
-  constructor(canvas) {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {object} [options] `server: true` → modo servidor: sin jugador
+   *   local ni loop propio (la red añade jugadores con addPlayer()).
+   */
+  constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.width = canvas.width;
@@ -47,30 +52,39 @@ class Game {
     // Animación editable por JSON: js/ui/damageNumbers.json
     this.floaters = new FloatingTexts('js/ui/damageNumbers.json');
 
-    // Motor de stats: registrar aquí cualquier stat nuevo del personaje
-    this.stats = new StatManager();
-    this.stats.define('moveSpeed', 300);     // píxeles/segundo
-    this.stats.define('fireCooldown', 0.15); // segundos entre disparos
-    this.stats.define('multishot', 1);       // balas por disparo (1..N, repartidas en 180°)
-    this.stats.define('bulletSpeed', 600);   // píxeles/segundo
+    // Motor de stats: ahora es POR JUGADOR (ver Player.stats); aquí solo
+    // quedan los getters de conveniencia (stats/weapons/equippedWeapon
+    // apuntan al jugador local o, en modo servidor, al ancla).
+    // (los stats por jugador se registran en el constructor de Player:
+    //  moveSpeed, fireCooldown, multishot, bulletSpeed)
 
-    // Ejemplo de "item" equipado (al desequipar: this.stats.remove('botas_veloces'))
-    // this.stats.add({ stat: 'moveSpeed', op: 'mul', value: 1.2, source: 'botas_veloces' });
-    // this.stats.add({ stat: 'multishot', op: 'add', value: 2, source: 'cañon_doble' });
+    // Multijugador: mapa de jugadores id → Player. En single-player solo
+    // contiene al jugador local. `serverMode` = simulación sin jugador local.
+    this.serverMode = !!options.server;
+    this.players = new Map();
 
-    // Motor de armas: se crean/editan desde la UI (tecla E)
-    this.weapons = [];          // arsenal del jugador (máx. 9, iconos 1-9)
-    this.selectedWeapon = null; // arma en edición en la UI
-    this.equippedWeapon = null; // arma activa (la que dispara)
-    const initial = this.createWeapon('Pistola');
-    this.equipWeapon(initial);
+    // UI: arma seleccionada para EDITAR en el inventario (no es estado
+    // de red: cada cliente tiene la suya). Arma equipada y arsenal viven
+    // en el jugador (this.player.weapons / equippedWeapon).
+    this.selectedWeapon = null;
 
     // Límites de seguridad para las cadenas de proyectiles
     this.maxChainDepth = 6;    // profundidad máxima de la cadena de triggers
     this.maxProjectiles = 400; // tope total de proyectiles en pantalla
 
-    this.player = new Player(this.width / 2, this.worldHeight - 60);
-    this.add(this.player);
+    // Jugador local (single-player). El modo servidor lo añade con
+    // addPlayer(x, y, controls) desde la red.
+    if (this.serverMode) {
+      this.player = null;
+    } else {
+      this.player = new Player(this.width / 2, this.worldHeight - 60);
+      this.add(this.player);
+      this.players.set(this.player.id, this.player);
+
+      // Arma inicial: nace con una 'bala' en el slot 0 (sin ella no dispara)
+      const initial = this.createWeapon('Pistola');
+      this.equipWeapon(initial);
+    }
 
     this.score = 0;
     this.gameOver = false;
@@ -95,14 +109,76 @@ class Game {
     return entity;
   }
 
+  // ------------------------------------------- jugadores (multijugador)
+
+  /** Añade un jugador (usado por el servidor al entrar en la sala). */
+  addPlayer(x, y, controls = null) {
+    const p = new Player(x, y);
+    p.controls = controls;
+    this.add(p);
+    this.players.set(p.id, p);
+    if (!this.player) this.player = p; // ancla de cámara inicial
+    return p;
+  }
+
+  /** Todos los jugadores VIVOS. */
+  alivePlayers() {
+    const out = [];
+    for (const p of this.players.values()) if (p.alive) out.push(p);
+    return out;
+  }
+
   /**
-   * Crea un arma nueva con el siguiente icono libre (1-9) y la selecciona
-   * para editarla. No la equipa (selección ≠ equipar).
-   * @returns {Weapon|null} null si ya hay 9 armas
+   * Objetivo de los enemigos/behaviours: el jugador vivo más cercano a
+   * `from` (o al centro si no se pasa). null si no queda nadie vivo.
    */
-  createWeapon(name) {
-    if (this.weapons.length >= 9) return null;
-    const used = new Set(this.weapons.map((w) => w.icon));
+  primaryTarget(from) {
+    let best = null;
+    let bestD = Infinity;
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const d = from ? Math.hypot(p.x - from.x, p.y - from.y) : 0;
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  // ----------------------------------------------- arsenal por jugador
+
+  /** Stats del jugador local (o del ancla en modo servidor). */
+  get stats() {
+    return this.player ? this.player.stats : null;
+  }
+
+  /** Arsenal del jugador local (para la UI del inventario). */
+  get weapons() {
+    return this.player ? this.player.weapons : [];
+  }
+
+  /** Arma equipada del jugador local. */
+  get equippedWeapon() {
+    return this.player ? this.player.equippedWeapon : null;
+  }
+
+  /** Arma activa (alias leído por el HUD). */
+  get weapon() {
+    return this.equippedWeapon;
+  }
+
+  /**
+   * Crea un arma nueva para `owner` (por defecto el jugador local) con
+   * el siguiente icono libre (1-9) y la selecciona para editarla.
+   * No la equipa (selección ≠ equipar). El id lo asigna el dueño
+   * (max+1): en multijugador el cliente lo propone y el servidor valida.
+   * @returns {Weapon|null} null si ya hay 9 armas o no hay dueño
+   */
+  createWeapon(name, owner = null) {
+    const p = owner || this.player;
+    if (!p || p.weapons.length >= 9) return null;
+    const used = new Set(p.weapons.map((w) => w.icon));
     let icon = 1;
     while (used.has(icon)) icon++;
 
@@ -111,38 +187,48 @@ class Game {
     const slots = new Array(WEAPON_SLOTS).fill(null);
     slots[0] = BALA_ITEM;
 
+    const nextId = p.weapons.length
+      ? Math.max(...p.weapons.map((w) => w.id)) + 1
+      : 0;
     const weapon = new Weapon({
       name: name || 'Arma ' + icon,
       icon,
-      slots
+      slots,
+      id: nextId,
+      ownerPlayer: p
     });
-    this.weapons.push(weapon);
+    p.weapons.push(weapon);
     this.selectedWeapon = weapon;
     return weapon;
   }
 
   /**
-   * Equipa un arma: pasa a ser la que dispara y sus mejoras (items
-   * 'upgrade' de sus slots) se aplican al StatManager con su source única.
+   * Equipa un arma de `owner` (por defecto el jugador local): pasa a ser
+   * la que dispara y sus mejoras (items 'upgrade' de sus slots) se
+   * aplican al StatManager DEL DUEÑO con su source única.
    */
-  equipWeapon(weapon) {
-    if (!weapon) return;
-    if (this.equippedWeapon) {
-      this.stats.remove(this.equippedWeapon.statSource);
+  equipWeapon(weapon, owner = null) {
+    const p = owner || weapon && weapon.ownerPlayer || this.player;
+    if (!weapon || !p) return;
+    if (p.equippedWeapon) {
+      p.stats.remove(p.equippedWeapon.statSource);
     }
-    this.equippedWeapon = weapon;
-    this.weapon = weapon;
+    p.equippedWeapon = weapon;
+    weapon.ownerPlayer = p;
     weapon.syncFromSlots();
-    this.stats.addAll(weapon.upgradeMods);
+    p.stats.addAll(weapon.upgradeMods);
   }
 
   /** Llamar tras editar slots: recalcula triggers/mejoras del arma
-   *  y, si es la equipada, reaplica sus mejoras al StatManager. */
-  refreshWeapon(weapon) {
+   *  y, si es la equipada de su dueño, reaplica sus mejoras a SU
+   *  StatManager. */
+  refreshWeapon(weapon, owner = null) {
+    const p = owner || weapon.ownerPlayer || this.player;
+    if (!weapon || !p) return;
     weapon.syncFromSlots();
-    if (this.equippedWeapon === weapon) {
-      this.stats.remove(weapon.statSource);
-      this.stats.addAll(weapon.upgradeMods);
+    if (p.equippedWeapon === weapon) {
+      p.stats.remove(weapon.statSource);
+      p.stats.addAll(weapon.upgradeMods);
     }
   }
 
@@ -173,7 +259,7 @@ class Game {
     return this.blockGrid.get(this.blockKey(gx, gy)) || null;
   }
 
-  placeBlockAt(worldX, worldY) {
+  placeBlockAt(worldX, worldY, source = null) {
     // No colocar fuera del mundo
     if (worldX < 0 || worldX >= this.width || worldY < 0 || worldY >= this.worldHeight) return null;
     const gx = Math.floor(worldX / 16);
@@ -188,17 +274,21 @@ class Game {
       if (Math.abs(b.x - cellX) < 1 && Math.abs(b.y - cellY) < 1) return null;
     }
 
-    // Evitar colocar encima del jugador
+    // Evitar colocar encima de NINGÚN jugador vivo (multijugador)
     const bx = gx * 16 + 8;
     const by = gy * 16 + 8;
     const tmp = { left: bx - 8, right: bx + 8, top: by - 8, bottom: by + 8 };
-    const p = this.player;
-    if (p && p.alive) {
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
       const overlap = !(tmp.right <= p.left || tmp.left >= p.right || tmp.bottom <= p.top || tmp.top >= p.bottom);
       if (overlap) return null;
+    }
 
-      // Rango máximo: 8 bloques desde el jugador
-      const dist = Math.hypot(bx - p.x, by - p.y);
+    // Rango máximo: 8 bloques desde el jugador que coloca (source);
+    // en single-player source es this.player (igual que siempre)
+    const src = source || this.player;
+    if (src && src.alive) {
+      const dist = Math.hypot(bx - src.x, by - src.y);
       if (dist > this.blockPlaceRange) return null;
     }
 
@@ -260,6 +350,10 @@ class Game {
    * - Flyers: spawnean a los lados o por arriba (vuelan).
    */
   spawnEnemy() {
+    // Sin jugadores vivos no hay a quién perseguir (multijugador: todos
+    // muertos esperando respawn) — tampoco se spawnea
+    if (!this.alivePlayers().length) return;
+
     const isFlyer = Math.random() < 0.4; // 40% voladores
     const m = 24;
     // Región visible (teniendo en cuenta el zoom)
@@ -302,10 +396,15 @@ class Game {
       if (Math.random() < 0.5) {
         const pick = Math.floor(Math.random() * 3);
         if (pick === 0) {
-          enemy.behaviour = new Orbit(this.player, null);
+          // Órbita alrededor del jugador vivo más cercano (función →
+          // se resuelve al empezar; si no hay nadie, orbita sobre sí)
+          enemy.behaviour = new Orbit(
+            (self) => this.primaryTarget(self) || self,
+            null
+          );
           enemy.color = '#ffaa00';
         } else if (pick === 1) {
-          enemy.behaviour = new Wave(new Seek((g) => g.player), {
+          enemy.behaviour = new Wave(new Seek((g, self) => g.primaryTarget(self)), {
             amplitude: 45,
             wavelength: 70
           });
@@ -319,8 +418,9 @@ class Game {
         }
         enemy.canShoot = true;
       } else {
-        // Volador simple: persigue al jugador pero sin atravesar bloques
-        enemy.behaviour = new Seek((g) => g.player);
+        // Volador simple: persigue al jugador vivo más cercano pero sin
+        // atravesar bloques
+        enemy.behaviour = new Seek((g, self) => g.primaryTarget(self));
         enemy.color = '#ff77ff';
       }
     } else {
@@ -332,8 +432,11 @@ class Game {
     this.add(enemy);
   }
 
-  /** El jugador se quedó sin vida: fin del juego. */
-  onPlayerDeath() {
+  /** Un jugador se quedó sin vida.
+   *  - Single-player: fin del juego.
+   *  - Multijugador (servidor): el Room sobreescribe este método para
+   *    programar el respawn del jugador que murió. */
+  onPlayerDeath(player) {
     this.gameOver = true;
     this.loop.stop();
   }
@@ -349,8 +452,10 @@ class Game {
     // Deriva de las capas del fondo (nubes moviéndose solas)
     this.background.update(dt);
 
-    // Cooldown del arma
-    this.weapon.update(dt);
+    // Cooldowns de las armas EQUIPADAS de cada jugador
+    for (const p of this.players.values()) {
+      if (p.equippedWeapon) p.equippedWeapon.update(dt);
+    }
 
     // Aparición de enemigos (cada vez algo más frecuente)
     this.enemyTimer -= dt;
@@ -396,6 +501,13 @@ class Game {
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 12);
     if (Math.abs(this.zoomTarget - this.zoom) < 0.001) this.zoom = this.zoomTarget;
 
+    // Multijugador (servidor): el ancla de cámara/target es el primer
+    // jugador vivo (si no queda nadie vivo, se mantiene la anterior)
+    if (this.serverMode) {
+      const alive = this.alivePlayers();
+      if (alive.length) this.player = alive[0];
+    }
+
     // Cámara vertical (sin scroll horizontal)
     this.updateCamera();
   }
@@ -410,14 +522,18 @@ class Game {
         continue;
       }
 
-      // Daña al jugador (atraviesa, no se detiene): 60 (rodado 95%–105%)
-      const player = this.player;
-      if (player && player.alive && block.intersects(player)) {
+      // Daña a cualquier JUGADOR vivo (atraviesa, no se detiene): 60
+      // (rodado 95%–105%)
+      let hitPlayer = false;
+      for (const player of this.players.values()) {
+        if (!player.alive || !block.intersects(player)) continue;
         if (player.takeDamage(FALLING_BLOCK_DAMAGE, this) > 0) {
           block._hitCd = 0.5;
-          continue;
+          hitPlayer = true;
         }
+        break;
       }
+      if (hitPlayer) continue;
 
       // Daña enemigos (60 con número flotante, en vez de muerte instantánea)
       for (const enemy of this.entities) {
@@ -631,17 +747,19 @@ class Game {
     // Stats actuales (con items/modificadores aplicados)
     ctx.fillStyle = '#aaaaaa';
     let y = 84;
-    const snapshot = this.stats.snapshot();
+    const stats = this.stats;
+    const snapshot = stats ? stats.snapshot() : {};
     for (const name of Object.keys(snapshot)) {
       ctx.fillText(name + ': ' + snapshot[name].toFixed(2), 10, y);
       y += 18;
     }
 
     // Arma equipada y su cadena de munición (secuencia del arma)
+    const activeWeapon = this.weapon;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('Arma: ' + this.weapon.name, 10, y + 6);
-    const chain = this.weapon?.chainSummary || 
-      (this.weapon && this.weapon.triggers ? this.weapon.triggers.map((t) => t.type).join(' -> ') : '');
+    ctx.fillText('Arma: ' + (activeWeapon ? activeWeapon.name : '—'), 10, y + 6);
+    const chain = activeWeapon?.chainSummary ||
+      (activeWeapon && activeWeapon.triggers ? activeWeapon.triggers.map((t) => t.type).join(' -> ') : '');
     if (chain) {
       ctx.fillStyle = '#ffcc66';
       ctx.fillText('Cadena: ' + chain, 10, y + 24);

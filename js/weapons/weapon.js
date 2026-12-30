@@ -61,7 +61,11 @@ const BALA_ITEM = {
 
 class Weapon {
   constructor(options = {}) {
-    this.id = weaponIdCounter++;
+    // id explícito en multijugador (el cliente propone el id del arma);
+    // sin opciones.id se usa el contador global (single-player)
+    this.id = options.id ?? weaponIdCounter++;
+    // Jugador DUEÑO de esta arma (multijugador: sus stats mandan al disparar)
+    this.ownerPlayer = options.ownerPlayer ?? null;
     this.name = options.name ?? 'Pistola';
     this.icon = options.icon ?? 1; // número 1-9 que se muestra en la UI
     this.cooldownStat = options.cooldownStat ?? 'fireCooldown';
@@ -358,7 +362,9 @@ class Weapon {
     if (!this.hasBullet) return false;
     if (!this.ready) return false;
 
-    const stats = game.stats;
+    // Stats del DUEÑO del arma (multijugador); en single-player ownerPlayer
+    // es el único jugador y equivale a game.stats de siempre
+    const stats = (this.ownerPlayer && this.ownerPlayer.stats) || game.stats;
 
     // Cooldown basado en la secuencia de slots (ms) + mínimo 5ms.
     // Se respeta también el fireCooldown del StatManager (segundos).

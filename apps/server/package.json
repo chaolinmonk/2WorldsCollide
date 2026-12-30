@@ -1,0 +1,29 @@
+{
+  "name": "@rect/server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor multijugador (NestJS + socket.io) — simula el motor del juego",
+  "scripts": {
+    "start": "nest start",
+    "start:watch": "nest start --watch",
+    "build": "nest build",
+    "test": "tsx test/engine-headless.test.ts && tsx test/room.test.ts && tsx test/gateway.e2e.test.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.8.0",
+    "@nestjs/core": "^12.8.0",
+    "@nestjs/platform-express": "^12.8.0",
+    "@nestjs/platform-socket.io": "^12.8.0",
+    "@nestjs/websockets": "^12.8.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.1.0",
+    "@types/node": "^22.10.0",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.0"
+  }
+}

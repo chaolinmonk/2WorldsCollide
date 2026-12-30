@@ -1,9 +1,15 @@
 /**
  * Clase base de todas las entidades del juego (jugador, balas, enemigos...).
  * Gestiona posición, tamaño, velocidad y ciclo de vida.
+ *
+ * Cada entidad recibe un `id` ÚNICO y estable (contador global): es la
+ * clave con la que el servidor las sincroniza en los snapshots.
  */
+let entityIdCounter = 0;
+
 class Entity {
   constructor(x, y, w, h) {
+    this.id = ++entityIdCounter;
     this.x = x;
     this.y = y;
     this.w = w;

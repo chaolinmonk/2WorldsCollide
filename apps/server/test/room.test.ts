@@ -1,0 +1,188 @@
+/**
+ * Fase 2/3/5: Room — inputs, snapshots, armas, eventos y respawn.
+ * Uso: npx tsx test/room.test.ts
+ */
+import * as assert from 'assert';
+import { loadEngine } from '../src/engine/engine-loader';
+import { Room, RESPAWN_TICKS, SNAPSHOT_EVERY } from '../src/room/room';
+
+const engine = loadEngine();
+const room = new Room('test', engine);
+const snapshots: any[] = [];
+room.onBroadcast = (m) => snapshots.push(m);
+
+/** Avanza ticks hasta que salta un snapshot (máx. SNAPSHOT_EVERY). */
+function flush(): any {
+  for (let i = 0; i <= SNAPSHOT_EVERY + 1; i++) {
+    const s = room.tick();
+    if (s) return s;
+  }
+  throw new Error('no llegó snapshot');
+}
+
+// ------------------------------------------------------------- unirse
+const a = room.addPlayer('A');
+const b = room.addPlayer('B');
+assert.ok(a.entityId !== b.entityId, 'entityIds únicos');
+assert.ok(a.weaponState, 'joined incluye weaponState');
+assert.strictEqual(a.weaponState.weapons.length, 1, 'arma inicial');
+assert.strictEqual(a.weaponState.weapons[0].equipped, true);
+assert.strictEqual(a.weaponState.weapons[0].slots[0], 'bala', 'slot 0 = bala');
+
+const playerA: any = room.players.get('A');
+const playerB: any = room.players.get('B');
+assert.strictEqual(playerA.id, a.entityId);
+
+// sin enemigos para que el test sea determinista
+room.game.spawnEnemiesEnabled = false;
+
+// ------------------------------------------------------------- snapshot
+const snap0 = flush();
+assert.strictEqual(snap0.players.length, 2, 'snapshot con 2 jugadores');
+assert.ok(snap0.tick > 0);
+assert.ok(typeof snap0.t === 'number');
+assert.ok(Array.isArray(snap0.events));
+
+// ------------------------------------------------ input: mueve SOLO a A
+const xA0 = playerA.x;
+const xB0 = playerB.x;
+room.handleInput('A', {
+  seq: 1,
+  keys: ['KeyD'],
+  buttons: [0],
+  mouse: { x: playerA.x + 100, y: playerA.y }
+});
+for (let i = 0; i < 60; i++) room.tick();
+assert.ok(playerA.x > xA0 + 50, `A debió moverse a la derecha: ${xA0} -> ${playerA.x}`);
+assert.ok(
+  Math.abs(playerB.x - xB0) < 0.01,
+  `B NO debió moverse: ${xB0} -> ${playerB.x}`
+);
+
+// seq viejo se ignora
+room.handleInput('A', { seq: 2, keys: ['KeyD'], buttons: [], mouse: { x: 0, y: 0 } });
+room.handleInput('A', { seq: 1, keys: ['KeyA'], buttons: [], mouse: { x: 0, y: 0 } });
+assert.ok(playerA.controls.keys.has('KeyD'), 'seq viejo descartado');
+assert.ok(!playerA.controls.keys.has('KeyA'));
+
+// parar a A
+room.handleInput('A', { seq: 3, keys: [], buttons: [], mouse: { x: 0, y: 0 } });
+flush();
+
+// ---------------------------------------------------------- ediciones de arma
+const wid = a.weaponState.weapons[0].id;
+
+// B edita SU arma (id 0 también) → no debe tocar la de A
+let wsB = room.handleWeaponEdit('B', {
+  weaponId: wid,
+  slots: ['multi2', 'bala'],
+  upgradeSlots: ['ms1']
+});
+assert.ok(wsB);
+assert.strictEqual(playerB.weapons[0].slots[0].id, 'multi2');
+assert.strictEqual(
+  playerA.weapons[0].slots[0].id,
+  'bala',
+  'la edición de B no toca el arma de A'
+);
+
+// A edita la suya: property + ×N + bala (los modificadores van ANTES
+// de la bala que configuran) + mejoras
+const bMultiBefore = playerB.stats.get('multishot');
+const wsA = room.handleWeaponEdit('A', {
+  weaponId: wid,
+  slots: ['mining', 'multi3', 'bala'],
+  upgradeSlots: ['cd8', 'ms1']
+});
+assert.ok(wsA && wsA.reason === 'ack');
+assert.strictEqual(wsA.entityId, a.entityId);
+const wA = playerA.weapons[0];
+assert.strictEqual(wA.slots[0].id, 'mining');
+assert.strictEqual(wA.slots[1].id, 'multi3');
+assert.strictEqual(wA.slots[2].id, 'bala');
+assert.ok(wA.hasBullet, 'sigue teniendo bala');
+assert.strictEqual(wA.baseShotCount, 3, 'multi3 aplica ×3');
+// mejoras aplicadas al StatManager del DUEÑO (equipado)
+assert.ok(
+  playerA.stats.get('multishot') >= 2,
+  `mejora ms1 aplicada: multishot=${playerA.stats.get('multishot')}`
+);
+assert.strictEqual(
+  playerB.stats.get('multishot'),
+  bMultiBefore,
+  'las mejoras de A no afectan a B'
+);
+
+// editar un arma inexistente → estado actual sin romper
+const wsBad = room.handleWeaponEdit('A', { weaponId: 999, slots: ['bala'] });
+assert.ok(wsBad);
+assert.strictEqual(wsBad.weapons.length, 1);
+
+// crear arma con id propuesto
+const wsNew = room.handleWeaponCreate('A', { weaponId: 1, name: 'Scatter' });
+assert.strictEqual(wsNew.weapons.length, 2);
+assert.strictEqual(wsNew.weapons[1].id, 1);
+assert.strictEqual(wsNew.weapons[1].name, 'Scatter');
+
+// equipar la nueva
+const wsEq = room.handleWeaponEquip('A', { weaponId: 1 });
+assert.strictEqual(wsEq.weapons.find((w: any) => w.equipped).id, 1);
+assert.strictEqual(playerA.equippedWeapon.id, 1);
+
+// --------------------------------------------------------- eventos: flotantes
+flush(); // limpia eventos pendientes
+playerA.flash = 0;
+playerA.takeDamage(60, room.game);
+const snapF = flush();
+const floater = snapF.events.find((e: any) => e.type === 'floater');
+assert.ok(floater, 'evento floater en el snapshot');
+assert.strictEqual(floater.kind, 'player');
+assert.ok(floater.amount >= 57 && floater.amount <= 63, 'daño rodado 95-105%');
+
+// --------------------------------------------------------- muerte + respawn
+flush();
+playerA.flash = 0;
+playerA.hp = 10;
+playerA.takeDamage(500, room.game);
+assert.strictEqual(playerA.alive, false, 'jugador muerto');
+const snapD = flush();
+assert.ok(
+  snapD.events.some((e: any) => e.type === 'playerDied' && e.entityId === a.entityId),
+  'evento playerDied'
+);
+assert.ok(
+  !snapD.players.some((p: any) => p.id === a.entityId),
+  'el muerto desaparece del snapshot'
+);
+
+// avanzar hasta el respawn (los eventos se reparten por varios snapshots)
+const respawnEvents: any[] = [];
+for (let i = 0; i < RESPAWN_TICKS + SNAPSHOT_EVERY * 2; i++) {
+  const s = room.tick();
+  if (s) respawnEvents.push(...s.events);
+}
+assert.strictEqual(playerA.alive, true, 'jugador reaparecido');
+assert.strictEqual(playerA.hp, playerA.maxHp, 'vida completa al reaparecer');
+assert.ok(
+  respawnEvents.some(
+    (e: any) => e.type === 'playerRespawned' && e.entityId === a.entityId
+  ),
+  'evento playerRespawned'
+);
+const snapR = flush();
+assert.ok(
+  snapR.players.some((p: any) => p.id === a.entityId),
+  'el reaparecido vuelve al snapshot'
+);
+
+// --------------------------------------------------------- desconexión
+room.removePlayer('B');
+const snapL = flush();
+assert.ok(
+  snapL.events.some((e: any) => e.type === 'playerLeft' && e.entityId === b.entityId),
+  'evento playerLeft'
+);
+assert.strictEqual(snapL.players.length, 1, 'queda 1 jugador');
+assert.strictEqual(room.playerCount, 1);
+
+console.log(`OK room (${snapshots.length} snapshots emitidos)\n`);

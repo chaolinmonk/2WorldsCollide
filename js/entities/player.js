@@ -19,6 +19,21 @@ class Player extends Entity {
     this.maxHp = PLAYER_HP; // 340
     this.hp = this.maxHp;
 
+    // Multijugador: cada jugador tiene SU Controls (en el servidor se
+    // rellena con los inputs de la red; en single-player es null y se
+    // usa el de Game, idéntico a como estaba siempre).
+    this.controls = null;
+
+    // Stats y arsenal PROPIOS por jugador (antes vivían en Game):
+    // cada jugador tiene su StatManager con sus mods de arma equipada.
+    this.stats = new StatManager();
+    this.stats.define('moveSpeed', 300);     // píxeles/segundo
+    this.stats.define('fireCooldown', 0.15); // segundos entre disparos
+    this.stats.define('multishot', 1);       // balas por disparo (1..N, repartidas en 180°)
+    this.stats.define('bulletSpeed', 600);   // píxeles/segundo
+    this.weapons = [];          // arsenal de este jugador (máx. 9)
+    this.equippedWeapon = null; // arma activa (la que dispara)
+
     this.vx = 0;
     this.vy = 0;
     this.onGround = false;
@@ -42,15 +57,47 @@ class Player extends Entity {
     return { x: this.x, y: this.top + 10 };
   }
 
+  /**
+   * Ratón en coordenadas de MUNDO para este jugador.
+   * - Single-player (controls === game.controls): conversión pantalla→mundo
+   *   con la cámara de Game (igual que game.mouseWorld de siempre).
+   * - Multijugador: el cliente manda el ratón ya en coordenadas de mundo
+   *   (calculadas con SU cámara), así el apunte no depende de la cámara
+   *   del servidor.
+   */
+  mouseWorld(game) {
+    const c = this.controls;
+    if (!c) return game.mouseWorld;
+    return { x: c.mouse.x, y: c.mouse.y };
+  }
+
+  /**
+   * Reaparece en (x, y) con vida completa (multijugador). El bucle del
+   * servidor la re-añade al mundo con game.add(player).
+   */
+  respawn(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.hp = this.maxHp;
+    this.alive = true;
+    this.onGround = false;
+    this.flash = 1.2; // invulnerabilidad breve al volver
+    this.blockPlaceCooldown = 0;
+  }
+
   update(dt, game) {
-    const keys = game.controls.keys;
+    // Controls propio (multijugador) o el de Game (single-player)
+    const controls = this.controls || game.controls;
+    const keys = controls.keys;
 
     // Movimiento horizontal
     let dx = 0;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
 
-    const speed = game.stats.get('moveSpeed');
+    const speed = this.stats.get('moveSpeed');
     this.vx = dx * speed;
 
     // Salto
@@ -89,29 +136,29 @@ class Player extends Entity {
 
     // Apunte con el arma a la altura de los HOMBROS (siempre, hacia el mouse)
     const sp = this.shoulderPos;
-    const mwAim0 = game.mouseWorld;
+    const mwAim0 = this.mouseWorld(game);
     const ax = mwAim0.x - sp.x;
     const ay = mwAim0.y - sp.y;
     const aimLen = Math.hypot(ax, ay);
     if (aimLen > 0) this.aimAngle = Math.atan2(ay, ax);
 
     // Disparo desde los hombros hacia el mouse (coordenadas de mundo)
-    if (game.controls.isMouseDown(0) && aimLen > 0) {
-      game.weapon.fire(game, sp.x, sp.y, this.aimAngle);
+    if (controls.isMouseDown(0) && aimLen > 0 && this.equippedWeapon) {
+      this.equippedWeapon.fire(game, sp.x, sp.y, this.aimAngle);
     }
 
     // Colocar bloque con click derecho (cooldown configurable)
     if (this.blockPlaceCooldown > 0) this.blockPlaceCooldown -= dt;
-    if (game.controls.isMouseDown(2) && this.blockPlaceCooldown <= 0) {
-      const mw = game.mouseWorld;
-      game.placeBlockAt(mw.x, mw.y);
+    if (controls.isMouseDown(2) && this.blockPlaceCooldown <= 0) {
+      const mw = this.mouseWorld(game);
+      game.placeBlockAt(mw.x, mw.y, this);
       this.blockPlaceCooldown = this.blockPlaceDelay;
     }
 
     if (this.flash > 0) this.flash -= dt;
 
     // Sprite: animación según estado + dirección de apuntado
-    const mwAim = game.mouseWorld;
+    const mwAim = this.mouseWorld(game);
     if (mwAim.x !== this.x) this.facing = mwAim.x > this.x ? 1 : -1;
     if (this.sprite) {
       const state = !this.onGround ? 'jump' : (dx !== 0 ? 'run' : 'idle');
@@ -176,7 +223,8 @@ class Player extends Entity {
     if (this.hp <= 0) {
       this.hp = 0;
       this.destroy();
-      if (game && game.onPlayerDeath) game.onPlayerDeath();
+      // El juego decide: single-player → gameOver; servidor → respawn
+      if (game && game.onPlayerDeath) game.onPlayerDeath(this);
     }
     return dmg;
   }

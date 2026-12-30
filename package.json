@@ -1,0 +1,16 @@
+{
+  "name": "rect-shooter",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Rect Shooter — motor estático + multijugador NestJS (servidor autoritativo) + Next.js (render)",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:server": "npm run start:watch -w apps/server",
+    "dev:web": "npm run dev -w apps/web",
+    "build:server": "npm run build -w apps/server",
+    "build:web": "npm run build -w apps/web",
+    "test": "npm test -w apps/server"
+  }
+}

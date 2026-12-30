@@ -50,7 +50,7 @@ function buildBehaviour(spec) {
       if (spec.target === 'nearestEnemy') {
         return new Seek((game, self) => nearestEnemyFrom(game, self.x, self.y));
       }
-      return new Seek((g) => g.player);
+      return new Seek((g, self) => (g.primaryTarget ? g.primaryTarget(self) : g.player));
     case 'gravityHoming':
       if (spec.target === 'nearestEnemy') {
         return new GravityHoming(
@@ -58,7 +58,10 @@ function buildBehaviour(spec) {
           { range: spec.range ?? 350, strength: spec.strength ?? 2200 }
         );
       }
-      return new GravityHoming((g) => g.player, { range: spec.range ?? 350, strength: spec.strength ?? 2200 });
+      return new GravityHoming(
+        (g, self) => (g.primaryTarget ? g.primaryTarget(self) : g.player),
+        { range: spec.range ?? 350, strength: spec.strength ?? 2200 }
+      );
     case 'orbit':
       return new Orbit(spec.x ?? null, spec.y ?? null, {
         radius: spec.radius,

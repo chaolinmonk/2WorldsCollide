@@ -46,7 +46,7 @@ class Enemy extends Entity {
     }
 
     // Sprite: dirección hacia el jugador + avance de animación
-    const player = game.player;
+    const player = game.primaryTarget ? game.primaryTarget(this) : game.player;
     if (player) this.facing = player.x >= this.x ? 1 : -1;
     if (this.sprite) this.sprite.update(dt);
 
@@ -59,15 +59,29 @@ class Enemy extends Entity {
       }
     }
 
-    if (this.intersects(game.player)) {
-      // Contacto: inflige 60 de daño (rodado 95%–105%) y muere
-      game.player.takeDamage(ENEMY_CONTACT_DAMAGE, game);
+    // Contacto: inflige 60 de daño (rodado 95%–105%) a cualquier jugador
+    // vivo con el que choque y muere
+    const players = game.alivePlayers
+      ? game.alivePlayers()
+      : (game.player ? [game.player] : []);
+    for (const p of players) {
+      if (!p.alive || !this.intersects(p)) continue;
+      p.takeDamage(ENEMY_CONTACT_DAMAGE, game);
       this.destroy();
+      break;
     }
   }
 
   updateWalker(dt, game) {
-    const player = game.player;
+    const player = game.primaryTarget ? game.primaryTarget(this) : game.player;
+    if (!player) {
+      // Sin jugadores vivos: solo gravedad, sin perseguir a nadie
+      this.vx = 0;
+      this.vy += (game.gravity ?? 1400) * dt;
+      this.onGround = false;
+      this.moveWithCollisions(game, 0, this.vy * dt);
+      return;
+    }
     const dx = player.x - this.x;
     const dir = dx === 0 ? 0 : Math.sign(dx);
 
@@ -85,12 +99,14 @@ class Enemy extends Entity {
     if (this.behaviour) {
       this.updateBehaviour(dt, game);
     } else {
-      const player = game.player;
-      const dx = player.x - this.x;
-      const dy = player.y - this.y;
-      const len = Math.hypot(dx, dy) || 1;
-      this.x += (dx / len) * this.speed * dt;
-      this.y += (dy / len) * this.speed * dt;
+      const player = game.primaryTarget ? game.primaryTarget(this) : game.player;
+      if (player) {
+        const dx = player.x - this.x;
+        const dy = player.y - this.y;
+        const len = Math.hypot(dx, dy) || 1;
+        this.x += (dx / len) * this.speed * dt;
+        this.y += (dy / len) * this.speed * dt;
+      }
     }
 
     // El behaviour fija la posición final: se vuelve al inicio y se avanza
@@ -198,7 +214,8 @@ class Enemy extends Entity {
    *  Sus balas infligen ENEMY_BULLET_DAMAGE (60) y rompen bloques
    *  con daño -30%. */
   shoot(game) {
-    const player = game.player;
+    const player = game.primaryTarget ? game.primaryTarget(this) : game.player;
+    if (!player) return; // sin objetivos vivos: no dispara
     const dist = Math.hypot(player.x - this.x, player.y - this.y);
     const angle = Math.atan2(player.y - this.y, player.x - this.x);
 
