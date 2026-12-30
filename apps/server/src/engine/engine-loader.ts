@@ -38,6 +38,7 @@ export interface EngineApi {
   UPGRADE_SLOTS: number;
   BALA_ITEM: any;
   loadJsonSync: (url: string) => any;
+  spawnConfig: () => Record<string, any>;
   __root: string;
   __scripts: string[];
 }
