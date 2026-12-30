@@ -329,6 +329,26 @@ class Game {
       if (dist > this.blockPlaceRange) return null;
     }
 
+    // Solo se puede colocar si hay al menos un bloque adyacente (4 lados)
+    // o si el bloque queda apoyado en el suelo (para poder empezar).
+    const hasNeighborBlock = [[gx - 1, gy], [gx + 1, gy], [gx, gy - 1], [gx, gy + 1]].some(
+      ([nx, ny]) => {
+        const b = this.getBlockAtGrid(nx, ny);
+        if (b && b.alive) return true;
+        // bloques dinámicos (pueden no estar en grid)
+        for (const o of this.blocks) {
+          if (!o.alive) continue;
+          const ogx = Math.floor(o.x / 16);
+          const ogy = Math.floor(o.y / 16);
+          if (ogx === nx && ogy === ny) return true;
+        }
+        return false;
+      }
+    );
+    const floorY = (this.worldHeight ?? this.height) - 16;
+    const onFloorRow = (by + 8) >= floorY - 0.5;
+    if (!hasNeighborBlock && !onFloorRow) return null;
+
     const block = new Block(bx, by);
     // Por defecto no es estático: la física/soporte decidirá si se asienta.
     // Si al colocar tiene al menos un vecino estático (4 lados), queda estático.
