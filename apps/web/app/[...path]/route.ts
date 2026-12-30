@@ -48,7 +48,7 @@ export async function GET(
 
   let buf: Buffer;
   try {
-    buf = fs.readFileSync(abs);
+    buf = fs.readFileSync(/*turbopackIgnore: true*/ abs);
   } catch {
     return new NextResponse('Not found', { status: 404 });
   }

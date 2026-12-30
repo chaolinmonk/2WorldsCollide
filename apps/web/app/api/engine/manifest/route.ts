@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const root = findEngineRoot();
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const html = fs.readFileSync(/*turbopackIgnore: true*/ path.join(root, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\s+src="([^"]+)"/g)]
     .map((m) => m[1])
     .filter((s) => s !== 'js/main.js'); // entrypoint de navegador: lo sustituye el loader

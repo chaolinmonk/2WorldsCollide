@@ -8,14 +8,17 @@ import * as path from 'path';
 let cached: string | null = null;
 
 export function findEngineRoot(): string {
-  if (cached && fs.existsSync(path.join(cached, 'index.html'))) return cached;
+  // turbopackIgnore: este código es SOLO de desarrollo (en producción los
+  // sirve el CDN desde public/). Sin él, Turbopack traza el fs dinámico y
+  // empaqueta todo el proyecto en la función serverless (warnings + peso).
+  if (cached && fs.existsSync(/*turbopackIgnore: true*/ path.join(cached, 'index.html'))) return cached;
 
   // 1) subir desde el cwd (apps/web durante `next dev`)
   let dir = process.cwd();
   for (let i = 0; i < 10; i++) {
     if (
-      fs.existsSync(path.join(dir, 'index.html')) &&
-      fs.existsSync(path.join(dir, 'js'))
+      fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, 'index.html')) &&
+      fs.existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, 'js'))
     ) {
       cached = dir;
       return dir;
@@ -27,7 +30,7 @@ export function findEngineRoot(): string {
 
   // 2) subir desde este archivo (lib/ -> apps/web -> apps -> raíz)
   dir = path.resolve(__dirname, '../../..');
-  if (fs.existsSync(path.join(dir, 'index.html'))) {
+  if (fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, 'index.html'))) {
     cached = dir;
     return dir;
   }
