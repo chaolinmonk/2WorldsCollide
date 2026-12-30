@@ -384,6 +384,8 @@ class Weapon {
         speed,
         triggers: this.triggers,
         spawnGroup: grp,
+        // Dueño de la bala (fuego amigo: daña a otros jugadores, no a él)
+        sourcePlayer: this.ownerPlayer || game.player || null,
         // Behaviour de la primera 'bala' de la secuencia (factory)
         behaviour: this.bulletBehaviour ? this.bulletBehaviour() : undefined,
         // Props de la primera 'bala' (melee, pared...): van al final,

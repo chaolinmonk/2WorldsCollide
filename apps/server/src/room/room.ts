@@ -384,6 +384,7 @@ export class Room {
       timeOfDay: g.timeOfDay,
       timeRunning: !!g.timeRunning,
       spawnEnemiesEnabled: !!g.spawnEnemiesEnabled,
+      friendlyFire: !!g.friendlyFire,
       anchorId: g.player ? g.player.id : null
     };
   }

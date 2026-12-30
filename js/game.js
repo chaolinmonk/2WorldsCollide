@@ -94,6 +94,11 @@ class Game {
     this.enemyInterval = 1.5; // segundos entre apariciones
     this.spawnEnemiesEnabled = true;
 
+    // Fuego amigo (toggle en el panel de debug TAB): ON → las balas de un
+    // jugador dañan a los demás jugadores. OFF (por defecto): nadie daña a
+    // su propio bando. El servidor es autoritativo; en cliente solo pinta.
+    this.friendlyFire = false;
+
     this.loop = new GameLoop({
       update: (dt) => this.update(dt),
       draw: () => this.draw()

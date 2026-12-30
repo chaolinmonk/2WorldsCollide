@@ -234,6 +234,13 @@
   cursor: default;
 }
 
+/* Toggle activo del panel de debug (fuego amigo ON) */
+.inv-btn-on {
+  background: #5a2626;
+  border-color: #ff6666;
+  color: #ffdddd;
+}
+
 /* ---------- Columna DEBUG (solo lectura, al lado del panel) ---------- */
 
 .debug-col {

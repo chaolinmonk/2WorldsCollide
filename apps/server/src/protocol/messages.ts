@@ -12,6 +12,7 @@
  *   weaponSelect   { weaponId: number|null }  (arma seleccionada para editar)
  *   spawnToggle    { enabled }
  *   setTime        { h, running?: boolean }
+ *   setFriendlyFire { enabled }        (toggle fuego amigo del debug)
  *
  * Servidor → Cliente:
  *   joined         JoinedMessage  (unicast al que entra)
@@ -105,6 +106,7 @@ export interface SnapshotMessage {
   timeOfDay: number;
   timeRunning: boolean;
   spawnEnemiesEnabled: boolean;
+  friendlyFire: boolean;
   anchorId: number | null;
   events: RoomEvent[];
 }

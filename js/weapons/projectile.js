@@ -62,6 +62,9 @@ class Projectile extends Entity {
     // Propiedades del motor de balas
     this.owner = options.owner ?? 'player';
     this.selfDamage = options.selfDamage ?? false;
+    // Player que disparó esta bala (null si no se conoce). Lo usa el
+    // fuego amigo: solo daña a OTROS jugadores, nunca a su dueño.
+    this.sourcePlayer = options.sourcePlayer ?? null;
     // damage → daño a jugadores/criaturas; bulletPenetration → daño a
     // otras balas (y bloquea el choque bala↔bala, ver BulletEngine).
     this.damage = options.damage ?? DEFAULT_BULLET_DAMAGE;
@@ -168,6 +171,7 @@ class Projectile extends Entity {
         // Hereda el bando y las propiedades físicas del padre...
         owner: this.owner,
         selfDamage: this.selfDamage,
+        sourcePlayer: this.sourcePlayer,
         damage: this.damage,
         bulletPenetration: this.bulletPenetration,
         Mining: this.Mining,

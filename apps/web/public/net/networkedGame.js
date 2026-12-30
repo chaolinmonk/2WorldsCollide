@@ -151,8 +151,29 @@
           self.socket.emit('setTime', { h: self.timeOfDay, running: _run });
         }
       });
+      // Fuego amigo (debug TAB): DebugUI escribe game.friendlyFire y el
+      // setter lo lleva al servidor (autoritativo); el snapshot lo confirma
+      // y lo reparte al resto de jugadores.
+      var _ff = false;
+      Object.defineProperty(this, 'friendlyFire', {
+        configurable: true,
+        get: function () {
+          return _ff;
+        },
+        set: function (v) {
+          _ff = !!v;
+          if (self._applyingNet || !self.joined) {
+            self._ffSent = _ff;
+            return;
+          }
+          if (self._ffSent === _ff) return;
+          self._ffSent = _ff;
+          self.socket.emit('setFriendlyFire', { enabled: _ff });
+        }
+      });
       this._selSent = null;
       this._runSent = true;
+      this._ffSent = false;
       this._batchEmit = false;
       this._applyingNet = false;
 
@@ -221,6 +242,7 @@
         }
         this.timeOfDay = msg.timeOfDay;
         if (msg.timeRunning != null) this.timeRunning = msg.timeRunning;
+        if (msg.friendlyFire != null) this.friendlyFire = msg.friendlyFire;
       } finally {
         this._applyingNet = false;
       }

@@ -124,6 +124,12 @@ export class GameGateway
     if (room) room.handleSetTime(body);
   }
 
+  @SubscribeMessage('setFriendlyFire')
+  setFriendlyFire(@ConnectedSocket() socket: Socket, @MessageBody() body: any) {
+    const room = this.roomOf(socket);
+    if (room) room.game.friendlyFire = !!body?.enabled;
+  }
+
   // --------------------------------------------------------- desconexión
 
   handleDisconnect(socket: Socket) {

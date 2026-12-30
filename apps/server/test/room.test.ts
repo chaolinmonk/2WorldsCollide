@@ -175,6 +175,58 @@ assert.ok(
   'el reaparecido vuelve al snapshot'
 );
 
+// ------------------------------------------------------- fuego amigo (toggle)
+assert.strictEqual(
+  typeof snap0.friendlyFire,
+  'boolean',
+  'snapshot lleva friendlyFire'
+);
+
+// A vuelve a equipar SU arma 0 simplificada (solo 'bala': un disparo
+// recto; con multi/mejoras el abanico de 180° no acertaría a B)
+room.handleWeaponEdit('A', { weaponId: 0, slots: ['bala'], upgradeSlots: [] });
+room.handleWeaponEquip('A', { weaponId: 0 });
+assert.ok(playerA.equippedWeapon && playerA.equippedWeapon.hasBullet, 'arma lista');
+room.game.friendlyFire = false; // por defecto: sin daño entre jugadores
+playerA.hp = playerA.maxHp;
+playerB.hp = playerB.maxHp;
+playerA.x = 500;
+playerB.x = 640;
+playerA.y = playerB.y = room.game.worldHeight - 60;
+for (let i = 0; i < 30; i++) room.tick(); // asentar en el suelo
+
+let ffSeq = 100;
+/** Mantén disparando A hacia B durante n ticks (botón 0 retenido). */
+function shootAtB(n: number) {
+  room.handleInput('A', {
+    seq: ffSeq++,
+    keys: [],
+    buttons: [0],
+    mouse: { x: playerB.x, y: playerB.y }
+  });
+  for (let i = 0; i < n; i++) room.tick();
+}
+function stopShooting() {
+  room.handleInput('A', { seq: ffSeq++, keys: [], buttons: [], mouse: { x: 0, y: 0 } });
+}
+
+// OFF: las balas de A atraviesan a B sin dañarlo
+const hpOff = playerB.hp;
+shootAtB(90);
+stopShooting();
+assert.strictEqual(playerB.hp, hpOff, `fuego amigo OFF: B sin daño (${hpOff})`);
+
+// ON: A sí daña a B (nunca a sí mismo)
+room.game.friendlyFire = true;
+const hpOn = playerB.hp;
+shootAtB(90);
+stopShooting();
+assert.ok(
+  playerB.hp < hpOn,
+  `fuego amigo ON: B recibe daño (${hpOn} -> ${playerB.hp})`
+);
+assert.strictEqual(playerA.hp, playerA.maxHp, 'A nunca se daña a sí mismo');
+
 // --------------------------------------------------------- desconexión
 room.removePlayer('B');
 const snapL = flush();

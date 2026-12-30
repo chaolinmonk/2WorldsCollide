@@ -18,7 +18,9 @@
  *        - enemigo: siempre rompe, con daño -30%.
  *     3) bala ↔ entidades: matriz de daño por owner/selfDamage; el daño
  *        a jugadores/criaturas es `damage` (95%–105% rodado en
- *        takeDamage, que además muestra el número flotante).
+ *        takeDamage, que además muestra el número flotante). Con
+ *        `game.friendlyFire` (toggle del debug) la bala de un jugador
+ *        SÍ daña a los demás jugadores (nunca a su dueño).
  *     4) balas sólidas (isSolid): jugador y enemigos no las traspasan
  *        (retroceso por eje → deslizamiento por la bala)
  *
@@ -190,17 +192,28 @@ class BulletEngine {
     }
 
     // ---- 3) bala ↔ entidades: matriz de daño ----
+    // Regla de jugadores: la banda 'player' no daña a jugadores salvo
+    //   - selfDamage (bala que daña también a su dueño), o
+    //   - fuego amigo (game.friendlyFire): solo contra OTROS jugadores
+    //     (bullet.sourcePlayer = quien disparó; nunca se daña a sí mismo).
+    const friendlyFire = game.friendlyFire === true;
     for (const bullet of bullets) {
       if (!bullet.alive) continue;
 
-      // Bala vs jugadores: la del jugador no les hace daño (salvo selfDamage)
+      // Bala vs jugadores
       const players = game.alivePlayers
         ? game.alivePlayers()
         : (game.player ? [game.player] : []);
       let hitPlayer = false;
       for (const player of players) {
         if (!player.alive || !bullet.intersects(player)) continue;
-        if (bullet.owner !== 'player' || bullet.selfDamage) {
+        const hurtsPlayer =
+          bullet.owner !== 'player' ||
+          bullet.selfDamage ||
+          (friendlyFire &&
+            bullet.sourcePlayer != null &&
+            player !== bullet.sourcePlayer);
+        if (hurtsPlayer) {
           // takeDamage rueda el 95%–105% y muestra el número flotante
           player.takeDamage(bullet.damage, game);
           bullet.destroy();

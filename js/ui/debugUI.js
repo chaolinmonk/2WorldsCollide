@@ -60,6 +60,16 @@ class DebugUI {
       </div>
 
       <div class="dbg-block">
+        <div class="debug-title">Multijugador</div>
+        <button class="inv-btn" data-act="ff" id="dbg-ff">🔥 Fuego amigo: OFF</button>
+        <div class="dbg-hint">
+          ON → las balas de un jugador dañan a los demás jugadores.<br>
+          Nunca dañan a quien disparó (eso es <b>selfDamage</b>).<br>
+          Sincronizado con la sala: el servidor es autoritativo.
+        </div>
+      </div>
+
+      <div class="dbg-block">
         <div class="debug-title">Fondos (JSON)</div>
         <div id="dbg-bg-status" class="dbg-hint">…</div>
         <div class="dbg-coords">
@@ -81,6 +91,7 @@ class DebugUI {
     this.elBgStatus = this.root.querySelector('#dbg-bg-status');
     this.elMouse = this.root.querySelector('#dbg-mouse');
     this.elMouseH = this.root.querySelector('#dbg-mouse-h');
+    this.elFF = this.root.querySelector('#dbg-ff');
 
     this.root.addEventListener('click', (e) => this._onClick(e));
 
@@ -153,6 +164,7 @@ class DebugUI {
       case 'noon':    g.setTime(12); break;
       case 'midnight':g.setTime(0); break;
       case 'pause':   g.timeRunning = !g.timeRunning; break;
+      case 'ff':      g.friendlyFire = !g.friendlyFire; break;
     }
     this.sync();
   }
@@ -176,6 +188,13 @@ class DebugUI {
     this.elPause.textContent = g.timeRunning
       ? '⏸ Pausar reloj'
       : '▶ Reanudar reloj';
+
+    // Fuego amigo: estado del toggle (la red lo confirma vía snapshot)
+    if (this.elFF) {
+      const ff = !!g.friendlyFire;
+      this.elFF.textContent = '🔥 Fuego amigo: ' + (ff ? 'ON' : 'OFF');
+      this.elFF.classList.toggle('inv-btn-on', ff);
+    }
 
     // Estado del JSON de fondos: si usa el fallback, el JSON no se leyó
     // (file:// o JSON inválido) y NO se aplican tus ediciones
