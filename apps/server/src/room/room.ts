@@ -39,6 +39,12 @@ function makeVirtualControls() {
 }
 
 const r2 = (n: number) => (typeof n === 'number' ? Math.round(n * 100) / 100 : 0);
+// 1 decimal para coords/velocidades (suficiente con interpolación; ahorra bytes)
+const r1 = (n: number) => (typeof n === 'number' ? Math.round(n * 10) / 10 : 0);
+
+// Los bloques son mayormente estáticos: mandamos la lista completa solo cada
+// N snapshots (keyframe) y el resto del tiempo solo los cambios + eliminados.
+const BLOCK_KEYFRAME_EVERY = 20; // 20 snapshots @20Hz = 1 s
 
 export class Room {
   readonly id: string;
@@ -51,6 +57,8 @@ export class Room {
   private timer: any = null;
   private pendingEvents: RoomEvent[] = [];
   private respawnAt = new Map<string, number>();
+  private snapSent = 0;
+  private lastBlockSig = new Map<number, string>();
 
   constructor(id: string, engine: EngineApi) {
     this.id = id;
@@ -111,6 +119,9 @@ export class Room {
     if (weapon) g.equipWeapon(weapon, player);
 
     this.pendingEvents.push({ type: 'playerJoined', entityId: player.id });
+    // forzar keyframe de bloques en el próximo snapshot para que el que entra
+    // reciba el estado completo aunque caiga entre keyframes
+    this.snapSent = 0;
 
     return {
       playerId,
@@ -303,6 +314,13 @@ export class Room {
       ...this.buildSnapshot(),
       events
     };
+    // Métrica ligera de tamaño (cada 10s) para validar la optimización de red.
+    if (this.tickCount % 600 === 0) {
+      const bytes = Buffer.byteLength(JSON.stringify(msg));
+      console.log(
+        `[room ${this.id}] snap ~${bytes}B (p=${msg.players.length} e=${msg.enemies.length} b=${msg.bullets.length} blocks=${msg.blocks.length}${msg.blocksFull ? ' full' : ' delta'})`
+      );
+    }
     if (this.onBroadcast) this.onBroadcast(msg);
     return msg;
   }
@@ -313,16 +331,16 @@ export class Room {
     const players: any[] = [];
     const enemies: any[] = [];
     const bullets: any[] = [];
-    const blocks: any[] = [];
+    const blocksAll: any[] = [];
 
     for (const e of g.entities) {
       if (e instanceof E.Player) {
         players.push({
           id: e.id,
-          x: r2(e.x),
-          y: r2(e.y),
-          vx: r2(e.vx),
-          vy: r2(e.vy),
+          x: r1(e.x),
+          y: r1(e.y),
+          vx: r1(e.vx),
+          vy: r1(e.vy),
           hp: r2(e.hp),
           maxHp: e.maxHp,
           alive: !!e.alive,
@@ -335,10 +353,10 @@ export class Room {
       } else if (e instanceof E.Enemy) {
         enemies.push({
           id: e.id,
-          x: r2(e.x),
-          y: r2(e.y),
-          vx: r2(e.vx),
-          vy: r2(e.vy),
+          x: r1(e.x),
+          y: r1(e.y),
+          vx: r1(e.vx),
+          vy: r1(e.vy),
           hp: r2(e.hp),
           maxHp: e.maxHp,
           type: e.type,
@@ -349,10 +367,10 @@ export class Room {
       } else if (e instanceof E.Projectile) {
         bullets.push({
           id: e.id,
-          x: r2(e.x),
-          y: r2(e.y),
-          vx: r2(e.dirX * e.speed),
-          vy: r2(e.dirY * e.speed),
+          x: r1(e.x),
+          y: r1(e.y),
+          vx: r1(e.dirX * e.speed),
+          vy: r1(e.dirY * e.speed),
           angle: r2(e.angle || 0),
           w: e.w,
           h: e.h,
@@ -361,12 +379,12 @@ export class Room {
           owner: e.owner
         });
       } else if (e instanceof E.Block) {
-        blocks.push({
+        blocksAll.push({
           id: e.id,
-          x: r2(e.x),
-          y: r2(e.y),
-          vx: r2(e.vx),
-          vy: r2(e.vy),
+          x: r1(e.x),
+          y: r1(e.y),
+          vx: r1(e.vx),
+          vy: r1(e.vy),
           hp: r2(e.hp),
           maxHp: e.maxHp,
           color: e.color,
@@ -375,11 +393,46 @@ export class Room {
       }
     }
 
-    return {
+    // Bloques: keyframe completo cada 1s, si no solo delta (cambios/nuevos) + eliminados.
+    const full = this.snapSent % BLOCK_KEYFRAME_EVERY === 0;
+    let blocks: any[];
+    let blocksRemoved: number[] | undefined;
+    if (full) {
+      blocks = blocksAll;
+      this.lastBlockSig.clear();
+      for (let i = 0; i < blocksAll.length; i++) {
+        const b = blocksAll[i];
+        this.lastBlockSig.set(b.id, this._blockSig(b));
+      }
+    } else {
+      blocks = [];
+      blocksRemoved = [];
+      const seen = new Set<number>();
+      for (let i = 0; i < blocksAll.length; i++) {
+        const b = blocksAll[i];
+        seen.add(b.id);
+        const sig = this._blockSig(b);
+        if (this.lastBlockSig.get(b.id) !== sig) {
+          blocks.push(b);
+          this.lastBlockSig.set(b.id, sig);
+        }
+      }
+      for (const id of Array.from(this.lastBlockSig.keys())) {
+        if (!seen.has(id)) {
+          blocksRemoved.push(id);
+          this.lastBlockSig.delete(id);
+        }
+      }
+      if (blocksRemoved.length === 0) blocksRemoved = undefined;
+    }
+    this.snapSent++;
+
+    const out: any = {
       players,
       enemies,
       bullets,
       blocks,
+      blocksFull: full,
       score: g.score,
       timeOfDay: g.timeOfDay,
       day: g.day,
@@ -388,5 +441,12 @@ export class Room {
       friendlyFire: !!g.friendlyFire,
       anchorId: g.player ? g.player.id : null
     };
+    if (blocksRemoved && blocksRemoved.length) out.blocksRemoved = blocksRemoved;
+    return out;
+  }
+
+  // Firma compacta de un bloque para detectar cambios (hp/static/pos).
+  private _blockSig(b: any): string {
+    return b.x + ',' + b.y + ',' + b.hp + ',' + b.static + ',' + b.vx + ',' + b.vy;
   }
 }

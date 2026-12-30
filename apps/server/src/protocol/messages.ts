@@ -102,6 +102,10 @@ export interface SnapshotMessage {
   enemies: EnemySnap[];
   bullets: BulletSnap[];
   blocks: BlockSnap[];
+  /** true = `blocks` es la lista completa (keyframe). false/omitido = delta. */
+  blocksFull?: boolean;
+  /** ids de bloques eliminados (solo cuando blocksFull es false). */
+  blocksRemoved?: number[];
   score: number;
   timeOfDay: number;
   day: number; // días transcurridos (crece el spawn rate y la vida enemiga)

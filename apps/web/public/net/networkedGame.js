@@ -48,8 +48,9 @@
     for (i = 0; i < snap.bullets.length; i++) {
       map.set(snap.bullets[i].id, withKind(snap.bullets[i], 'bullet'));
     }
-    for (i = 0; i < snap.blocks.length; i++) {
-      map.set(snap.blocks[i].id, withKind(snap.blocks[i], 'block'));
+    var blocks = snap.blocks || [];
+    for (i = 0; i < blocks.length; i++) {
+      map.set(blocks[i].id, withKind(blocks[i], 'block'));
     }
     return map;
   }
@@ -284,6 +285,12 @@
     _reconcile(newest) {
       var map = newest._map;
       var id, entry, m;
+      // blocksFull=false => `blocks` trae solo delta; no borrar bloques ausentes.
+      var blocksDelta = newest.blocksFull === false;
+      var removedBlocks = null;
+      if (blocksDelta && newest.blocksRemoved && newest.blocksRemoved.length) {
+        removedBlocks = new Set(newest.blocksRemoved);
+      }
 
       // crear/actualizar los presentes en el snapshot más reciente
       for (var it = map.entries(), n = it.next(); !n.done; n = it.next()) {
@@ -305,6 +312,12 @@
         id = mn.value[0];
         m = mn.value[1];
         if (map.has(id)) continue;
+
+        // En delta de bloques solo se eliminan los ids declarados en blocksRemoved.
+        if (blocksDelta && m._netKind === 'block') {
+          if (!removedBlocks || !removedBlocks.has(id)) continue;
+        }
+
         if (m._inWorld) this._leaveWorld(m);
 
         var last = null;
@@ -351,6 +364,7 @@
     }
 
     _enterWorld(m, kind) {
+      m._netKind = kind;
       if (m._inWorld) return;
       m._inWorld = true;
       this.entities.push(m);

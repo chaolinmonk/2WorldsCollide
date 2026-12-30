@@ -228,6 +228,73 @@ assert.ok(
 );
 assert.strictEqual(playerA.hp, playerA.maxHp, 'A nunca se daña a sí mismo');
 
+// --------------------------------------------------- bloques: keyframe + delta
+{
+  const r2 = new Room('blocks', engine);
+  r2.onBroadcast = () => {};
+  r2.game.spawnEnemiesEnabled = false;
+  r2.addPlayer('P'); // fuerza keyframe al entrar
+  const flushR = () => {
+    for (let i = 0; i <= SNAPSHOT_EVERY + 1; i++) {
+      const s = r2.tick();
+      if (s) return s;
+    }
+    throw new Error('no snapshot');
+  };
+
+  // insertar 2 bloques estáticos (el mundo server arranca sin bloques colocados)
+  const b1: any = new engine.Block(80, 200, { hp: 360 });
+  const b2: any = new engine.Block(96, 200, { hp: 360 });
+  for (const bl of [b1, b2]) {
+    bl.static = true;
+    bl.gravityEnabled = false;
+    bl.vx = 0; bl.vy = 0;
+    r2.game.add(bl);
+    r2.game.blocks.push(bl);
+    const key = r2.game.blockKey(Math.floor(bl.x / 16), Math.floor(bl.y / 16));
+    r2.game.blockGrid.set(key, bl);
+  }
+
+  // primer snapshot: keyframe completo
+  const kf = flushR();
+  assert.strictEqual(kf.blocksFull, true, 'primer snapshot = keyframe de bloques');
+  assert.ok(kf.blocks.length >= 2, 'keyframe trae bloques');
+
+  // avanzar hasta un delta (sin cambios) → lista vacía
+  let delta: any = null;
+  for (let i = 0; i < 40; i++) {
+    const n = r2.tick();
+    if (n && n.blocksFull === false) { delta = n; break; }
+  }
+  assert.ok(delta, 'llega un snapshot delta');
+  assert.strictEqual(delta.blocks.length, 0, 'sin cambios de bloques => delta vacía');
+  assert.ok(!delta.blocksRemoved || delta.blocksRemoved.length === 0, 'sin eliminados');
+
+  // cambio de hp en un bloque → debe aparecer en el siguiente snapshot
+  b1.hp = b1.hp - 10;
+  let changed: any = null;
+  for (let i = 0; i < 40; i++) {
+    const n = r2.tick();
+    if (n) { changed = n; break; }
+  }
+  assert.ok(changed && changed.blocks.some((bb: any) => bb.id === b1.id), 'bloque dañado va en el snapshot');
+
+  // eliminar un bloque → debe salir en blocksRemoved (delta) o ausente (keyframe)
+  const doomedId = b2.id;
+  b2.destroy();
+  let removedSnap: any = null;
+  for (let i = 0; i < 40; i++) {
+    const n = r2.tick();
+    if (n) { removedSnap = n; break; }
+  }
+  assert.ok(removedSnap, 'snapshot tras eliminar');
+  const inRemoved = (removedSnap.blocksRemoved || []).includes(doomedId);
+  const inFullMissing = removedSnap.blocksFull === true && !removedSnap.blocks.some((bb: any) => bb.id === doomedId);
+  const inDeltaMissing = removedSnap.blocksFull === false && inRemoved;
+  assert.ok(inFullMissing || inDeltaMissing, 'bloque eliminado reflejado en snapshot');
+  console.log('  OK bloques keyframe+delta');
+}
+
 // --------------------------------------------------------- desconexión
 room.removePlayer('B');
 const snapL = flush();
