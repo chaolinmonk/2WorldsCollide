@@ -23,6 +23,10 @@ const ENEMY_HP = 600;   // enemigos
 const ENEMY_CONTACT_DAMAGE = 60;  // al chocar con el jugador
 const ENEMY_BULLET_DAMAGE = 60;   // sus balas al jugador
 
+// Alcance del disparo enemigo: NO disparan si el jugador está a más de
+// 24 bloques (bloque = 16 px → 384 px). Más lejos, solo te persiguen.
+const ENEMY_SHOOT_RANGE = 24 * 16;
+
 // Daño de un bloque en caída (peligro del mundo)
 const FALLING_BLOCK_DAMAGE = 60;
 

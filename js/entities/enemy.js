@@ -210,13 +210,20 @@ class Enemy extends Entity {
     return dmg;
   }
 
-  /** Dispara al jugador: melee si está cerca, bala lenta si no.
-   *  Sus balas infligen ENEMY_BULLET_DAMAGE (60) y rompen bloques
-   *  con daño -30%. */
+  /**
+   * Dispara al jugador si está a ≤ ENEMY_SHOOT_RANGE (24 bloques = 384 px):
+   * melee rápido si está muy cerca (120 px), bala lenta si no.
+   * Sus balas infligen ENEMY_BULLET_DAMAGE (60) y rompen bloques
+   * con daño -30%.
+   */
   shoot(game) {
     const player = game.primaryTarget ? game.primaryTarget(this) : game.player;
     if (!player) return; // sin objetivos vivos: no dispara
     const dist = Math.hypot(player.x - this.x, player.y - this.y);
+
+    // Fuera de alcance: no dispara (ni gasta animación)
+    if (dist > ENEMY_SHOOT_RANGE) return;
+
     const angle = Math.atan2(player.y - this.y, player.x - this.x);
 
     // Animación de disparo (si la tiene: vuelve a 'fly' con "next")
