@@ -29,9 +29,17 @@ async function loadEngineScripts(): Promise<void> {
   const w = window as any;
   if (w.__engineLoaded) return;
 
-  const res = await fetch('/api/engine/manifest');
-  if (!res.ok) throw new Error('No se pudo leer el manifest del motor');
-  const { scripts }: { scripts: string[] } = await res.json();
+  // 1) manifest estático (producción: copiado a public/ por copy-engine.mjs)
+  let scripts: string[] | null = null;
+  const res = await fetch('/engine-manifest.json');
+  if (res.ok) {
+    scripts = (await res.json()).scripts;
+  } else {
+    // 2) dev: los route handlers sirven los archivos vivos del repo
+    const alt = await fetch('/api/engine/manifest');
+    if (alt.ok) scripts = (await alt.json()).scripts;
+  }
+  if (!scripts) throw new Error('No se pudo leer el manifest del motor');
 
   for (const src of scripts) {
     const r = await fetch(src);
@@ -76,31 +84,47 @@ export default function Home() {
     if (status !== 'ready' || !canvasRef.current) return;
     setStatus('connecting');
     setError('');
+    setNetMsg('');
+    let socket: Socket | null = null;
     try {
-      const socket = io(SERVER_URL, {
-        transports: ['websocket'],
-        reconnection: false
-      });
-      socketRef.current = socket;
+      // reconnection activada por defecto: Render Free duerme y despierta,
+      // y un redeploy del servidor corta la conexión — el cliente reintenta
+      // y NetworkedGame vuelve a unirse a la sala solo.
+      const s = io(SERVER_URL, { transports: ['websocket'] });
+      socket = s;
+      socketRef.current = s;
 
+      // Primer connect paciente: si Render está dormido, despierta en ~1 min
       await new Promise<void>((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error('Sin respuesta del servidor')), 8000);
-        socket.once('connect', () => {
-          clearTimeout(t);
+        const wake = setTimeout(
+          () => setNetMsg('Despertando servidor… (puede tardar ~1 min)'),
+          4000
+        );
+        const onConnect = () => {
+          clearTimeout(wake);
+          clearTimeout(hard);
           resolve();
-        });
-        socket.once('connect_error', (err) => {
-          clearTimeout(t);
-          reject(err);
-        });
+        };
+        const hard = setTimeout(() => {
+          s.off('connect', onConnect);
+          reject(new Error('Sin respuesta del servidor (120 s)'));
+        }, 120000);
+        s.once('connect', onConnect);
       });
+      setNetMsg('');
 
-      socket.on('disconnect', () => setNetMsg('Conexión perdida'));
-      socket.on('error', (m: any) => setNetMsg(m?.message || 'Error del servidor'));
+      s.on('disconnect', () => setNetMsg('Conexión perdida — reconectando…'));
+      // Reconexión lograda: NetworkedGame re-une a la sala solo; aquí solo
+      // se limpia el aviso (se registra después del 1er connect → solo
+      // eventos de reconexión).
+      s.on('connect', () => setNetMsg(''));
+      s.on('error', (m: any) => setNetMsg(m?.message || 'Error del servidor'));
 
-      (window as any).__startNetworkedGame(canvasRef.current, socket, { room });
+      (window as any).__startNetworkedGame(canvasRef.current, s, { room });
       setStatus('playing');
     } catch (e: any) {
+      setNetMsg('');
+      if (socket) socket.close(); // no dejar un socket reintentando en background
       setError(String(e?.message || e));
       setStatus('error');
     }

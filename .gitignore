@@ -89,3 +89,13 @@ temp/
 # Miscellaneous
 *.bak
 *.old
+
+
+# Copias generadas del motor en apps/web/public (las regenera
+# copy-engine.mjs en cada build; en dev se eliminan para servir
+# los archivos vivos del repo). NO ignorar public/net/.
+apps/web/public/js/
+apps/web/public/assets/
+apps/web/public/style.css
+apps/web/public/ui.css
+apps/web/public/engine-manifest.json

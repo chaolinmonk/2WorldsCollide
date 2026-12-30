@@ -165,6 +165,17 @@
       socket.on('weaponState', (ws) => this._applyWeaponState(ws));
       socket.on('event', (ev) => this._onEvent(ev));
 
+      // Reconexión (Render Free duerme / redeploy del servidor): el socket
+      // ya estaba conectado al crear el juego, así que cualquier 'connect'
+      // posterior es una RECONEXIÓN → el servidor nos dio de baja: limpiar
+      // el mundo y volver a entrar en la sala (llegará un `joined` nuevo).
+      socket.on('connect', () => {
+        this.joined = false;
+        this.entityId = null;
+        this._resetWorld();
+        socket.emit('join', { room: this.room });
+      });
+
       socket.emit('join', { room: this.room });
     }
 
@@ -230,6 +241,22 @@
     }
 
     // ---------------------------------------------------------- espejos
+
+    /**
+     * Limpia el mundo espejo para re-entrar en la sala tras una reconexión:
+     * el servidor nos dio de baja y nos re-crea con entityId y arsenal
+     * nuevos (el `joined` posterior reconstruye todo desde cero).
+     */
+    _resetWorld() {
+      for (var it = this.mirrors.values(), n = it.next(); !n.done; n = it.next()) {
+        this._leaveWorld(n.value);
+      }
+      this.mirrors.clear();
+      this.buf = [];
+      this.player = null;
+      this._spawnOverride = null;
+      this.selectedWeapon = null; // joined=false → el setter no emite a la red
+    }
 
     _reconcile(newest) {
       var map = newest._map;
@@ -677,6 +704,7 @@
       g.socket.off('snapshot');
       g.socket.off('weaponState');
       g.socket.off('event');
+      g.socket.off('connect');
     }
     if (g.inventory && g.inventory.root && g.inventory.root.parentNode) {
       g.inventory.root.parentNode.removeChild(g.inventory.root);
