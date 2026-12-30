@@ -315,7 +315,13 @@
 
         // En delta de bloques solo se eliminan los ids declarados en blocksRemoved.
         if (blocksDelta && m._netKind === 'block') {
-          if (!removedBlocks || !removedBlocks.has(id)) continue;
+          if (!removedBlocks || !removedBlocks.has(id)) {
+            // Sigue vivo pero ausente del delta: refrescar timestamp para que
+            // el bucle de update no lo purgue por GONE_EXPIRE_MS.
+            if (m._netLast) m._netLast.t = newest.t;
+            else m._netLast = { st: { x: m.x, y: m.y, vx: 0, vy: 0 }, t: newest.t };
+            continue;
+          }
         }
 
         if (m._inWorld) this._leaveWorld(m);
@@ -486,6 +492,14 @@
         if (!last) continue;
         var extra = (this.renderTime - last.t) / 1000;
         if (extra > GONE_EXPIRE_MS / 1000) {
+          // Los bloques no viajan en deltas: no purgarlos por "ausencia".
+          var nBlocksDelta = newest && newest.blocksFull === false;
+          var nRemoved = nBlocksDelta && newest.blocksRemoved;
+          var isRemovedBlock = nRemoved && nRemoved.indexOf(id) >= 0;
+          if (nBlocksDelta && m._netKind === 'block' && !isRemovedBlock) {
+            if (m._netLast) m._netLast.t = newest.t;
+            continue;
+          }
           this._leaveWorld(m);
           this.mirrors.delete(id);
           continue;
