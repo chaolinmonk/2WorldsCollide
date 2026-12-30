@@ -132,6 +132,7 @@ const _DEFAULT_AMMO = [
   { id: 'pared', kind: 'bullet', name: 'Pared: 5 balas redondas r20, pen 20, solidas y estaticas — dano 30', icon: 'PD', props: { formation: 'wall', damage: 30, bulletPenetration: 20, isSolid: true, speed: 0, w: 40, h: 40 }, timeCost: 100 },
   { id: 'melee', kind: 'bullet', name: 'Melee: cuadrado 20x20 a 300px/s (lifetime 200ms) — dano 45', icon: 'ML', props: { shape: 'square', damage: 45, w: 20, h: 20, speed: 300, lifetime: 200 }, timeCost: 10 },
   { id: 'bala-homing', kind: 'bullet', name: 'Bala con homing gravitacional (personalidad propia) — dano 40', icon: 'H●', props: { w: 20, h: 20, damage: 40, speed: 400, lifetime: 2000 }, timeCost: 10, behaviourId: 'gravity-homing' },
+  { id: 'bala_rebote', kind: 'bullet', name: 'Bala rebote: rebota en bloques y bordes (bouncy) — dano 35', icon: 'RB', props: { damage: 35, bouncy: true, bouncynessRatio: 0.8, lifetime: 3000 }, timeCost: 15 },
   { id: 'mining', kind: 'property', name: 'Mining: la munitura rompe y empuja bloques (sin el, no los toca)', icon: 'M', props: { Mining: true }, timeCost: 0 },
   { id: 'trig-contact', kind: 'trigger', name: 'Trigger: contacto (al chocar)', icon: 'CT', type: 'contact', timeCost: 0 },
   { id: 'timer100', kind: 'trigger', name: 'Trigger: temporizador 0.1s (recarga +50%)', icon: '100', type: 'timer', time: 0.1, cooldownMod: { op: 'mul', value: 1.5 }, timeCost: 0 },

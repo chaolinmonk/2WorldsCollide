@@ -182,6 +182,32 @@ class BulletEngine {
           if (destroyed) {
             game.removeBlockFromGrid(block);
           }
+
+          // Si rompió el bloque, la bala sigue (no rebota ni se destruye).
+          if (destroyed) {
+            continue;
+          }
+        }
+
+        // Bala bouncy: rebota contra el bloque (no se destruye).
+        if (bullet.bouncy) {
+          const overlapX1 = bullet.right - block.left;
+          const overlapX2 = block.right - bullet.left;
+          const overlapY1 = bullet.bottom - block.top;
+          const overlapY2 = block.bottom - bullet.top;
+          const minX = Math.min(overlapX1, overlapX2);
+          const minY = Math.min(overlapY1, overlapY2);
+          const ratio = Math.max(0, bullet.bouncynessRatio ?? 1);
+          if (minX < minY) {
+            // rebote horizontal (normal en X)
+            bullet.x += (overlapX1 < overlapX2 ? -overlapX1 : overlapX2);
+            bullet.bounce('x', ratio);
+          } else {
+            // rebote vertical (normal en Y)
+            bullet.y += (overlapY1 < overlapY2 ? -overlapY1 : overlapY2);
+            bullet.bounce('y', ratio);
+          }
+          break;
         }
 
         // La bala impacta contra el bloque: dispara trigger de contacto y muere

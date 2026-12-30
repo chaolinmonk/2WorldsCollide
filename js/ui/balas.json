@@ -90,6 +90,19 @@
     "behaviourId": "gravity-homing"
   },
   {
+    "id": "bala_rebote",
+    "kind": "bullet",
+    "name": "Bala rebote: rebota en bloques y bordes (bouncy) — daño 35",
+    "icon": "RB",
+    "props": {
+      "damage": 35,
+      "bouncy": true,
+      "bouncynessRatio": 0.8,
+      "lifetime": 3000
+    },
+    "timeCost": 15
+  },
+  {
     "id": "mining",
     "kind": "property",
     "name": "Mining: la munición rompe y empuja bloques (sin él, no los toca)",

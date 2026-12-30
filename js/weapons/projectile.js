@@ -74,6 +74,11 @@ class Projectile extends Entity {
     this.isSolid = options.isSolid ?? false;
     this.lifetime = options.lifetime ?? Infinity; // milisegundos
     this.shape = options.shape ?? 'circle';       // solo dibujo
+    // Rebote: si bouncy=true, rebota en bloques/bordes en vez de morir.
+    // bouncynessRatio = multiplicador de velocidad tras el impacto
+    // (1 = conserva 100%, 0.5 = 50%, 2 = 200%). 0 a infinito.
+    this.bouncy = options.bouncy ?? false;
+    this.bouncynessRatio = options.bouncynessRatio ?? 1;
     this.age = 0;                                 // segundos de vida
     this.spawnGroup = options.spawnGroup ?? nextBulletGroup();
 
@@ -123,7 +128,24 @@ class Projectile extends Entity {
     }
 
     const worldH = game.worldHeight ?? game.height;
-    if (this.isOutOfWorld(game.width, worldH)) {
+    if (this.bouncy) {
+      // Rebote en bordes del mundo (misma lógica de ratio que en bloques)
+      const ratio = Math.max(0, this.bouncynessRatio ?? 1);
+      if (this.left < 0) {
+        this.x += -this.left;
+        this.bounce('x', ratio);
+      } else if (this.right > game.width) {
+        this.x -= (this.right - game.width);
+        this.bounce('x', ratio);
+      }
+      if (this.top < 0) {
+        this.y += -this.top;
+        this.bounce('y', ratio);
+      } else if (this.bottom > worldH) {
+        this.y -= (this.bottom - worldH);
+        this.bounce('y', ratio);
+      }
+    } else if (this.isOutOfWorld(game.width, worldH)) {
       // Si quedan triggers de temporizador pendientes, estallan en el
       // borde visible (posición recortada al canvas) en lugar de morir
       // en silencio antes de que salte el temporizador
@@ -147,6 +169,19 @@ class Projectile extends Entity {
       }
     }
     this.destroy();
+  }
+
+  /**
+   * Rebota contra una superficie.
+   * @param {'x'|'y'} axis - eje de la normal (rebote horizontal => 'x')
+   * @param {number} ratio - bouncynessRatio (multiplicador de velocidad)
+   */
+  bounce(axis, ratio) {
+    const impactSpeed = Math.max(0, this.speed); // velocidad antes de chocar
+    this.speed = impactSpeed * ratio; // porcentaje de la velocidad de impacto
+    if (axis === 'x') this.dirX = -this.dirX;
+    else this.dirY = -this.dirY;
+    this.angle = Math.atan2(this.dirY, this.dirX);
   }
 
   /** Lanza el payload del trigger en (x, y): `count` balas en abanico. */
@@ -176,6 +211,8 @@ class Projectile extends Entity {
         bulletPenetration: this.bulletPenetration,
         Mining: this.Mining,
         isSolid: this.isSolid,
+        bouncy: this.bouncy,
+        bouncynessRatio: this.bouncynessRatio,
         // ...salvo las props de la etapa siguiente (melee, pared...)
         ...(trigger.props || {}),
         spawnGroup: grp
