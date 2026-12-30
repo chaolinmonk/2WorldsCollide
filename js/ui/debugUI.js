@@ -37,9 +37,13 @@ class DebugUI {
           <span id="dbg-time">07:00</span>
           <span id="dbg-phase" class="dbg-phase day">DÍA</span>
         </div>
+        <div class="dbg-coords">
+          Día <b id="dbg-day">0</b> · spawn <b id="dbg-rate">0.00</b>/s
+        </div>
         <div class="dbg-hint">
           24 h de juego = 20 min reales (1 h = 50 s).<br>
-          Día 07:00–19:00 (10 min) · Noche 19:00–07:00 (10 min).
+          Día 07:00–19:00 (10 min) · Noche 19:00–07:00 (10 min).<br>
+          Spawn: máx. a las 00:00 · mín. a las 12:00 · crece cada día.
         </div>
       </div>
 
@@ -86,6 +90,8 @@ class DebugUI {
 
     this.elTime = this.root.querySelector('#dbg-time');
     this.elPhase = this.root.querySelector('#dbg-phase');
+    this.elDay = this.root.querySelector('#dbg-day');
+    this.elRate = this.root.querySelector('#dbg-rate');
     this.elSlider = this.root.querySelector('#dbg-slider');
     this.elPause = this.root.querySelector('#dbg-pause');
     this.elBgStatus = this.root.querySelector('#dbg-bg-status');
@@ -181,6 +187,12 @@ class DebugUI {
     const night = g.isNight;
     this.elPhase.textContent = night ? 'NOCHE' : 'DÍA';
     this.elPhase.className = 'dbg-phase ' + (night ? 'night' : 'day');
+
+    // Día transcurrido y spawn rate actual (máx. 00:00, mín. 12:00)
+    if (this.elDay) {
+      this.elDay.textContent = g.day | 0;
+      if (this.elRate) this.elRate.textContent = g.enemySpawnRate().toFixed(2);
+    }
 
     // El slider sigue al reloj salvo mientras el usuario lo arrastra
     if (!this._dragging) this.elSlider.value = g.timeOfDay;

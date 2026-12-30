@@ -181,6 +181,7 @@ assert.strictEqual(
   'boolean',
   'snapshot lleva friendlyFire'
 );
+assert.strictEqual(typeof snap0.day, 'number', 'snapshot lleva el día');
 
 // A vuelve a equipar SU arma 0 simplificada (solo 'bala': un disparo
 // recto; con multi/mejoras el abanico de 180° no acertaría a B)

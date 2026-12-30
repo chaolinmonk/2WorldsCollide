@@ -104,6 +104,7 @@ export interface SnapshotMessage {
   blocks: BlockSnap[];
   score: number;
   timeOfDay: number;
+  day: number; // días transcurridos (crece el spawn rate y la vida enemiga)
   timeRunning: boolean;
   spawnEnemiesEnabled: boolean;
   friendlyFire: boolean;

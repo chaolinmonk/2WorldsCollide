@@ -3,6 +3,8 @@
  * Uso: npx tsx test/engine-headless.test.ts
  */
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import { loadEngine, createServerCanvas } from '../src/engine/engine-loader';
 
 const E = loadEngine();
@@ -63,5 +65,58 @@ assert.strictEqual(p2.stats.get('multishot'), 1, 'stats aislados por jugador');
 // ------------------------------------------------- target multi-jugador
 const t = game.primaryTarget(p1);
 assert.ok(t && (t === p1 || t === p2), 'primaryTarget devuelve un jugador vivo');
+
+// ------------------------------------ spawn rate por hora/día (JSON)
+assert.ok(
+  fs.existsSync(path.join(E.__root, 'js/config/spawnrate.json')),
+  'js/config/spawnrate.json existe'
+);
+const scfg = E.spawnConfig();
+assert.strictEqual(scfg.minSpawnRate, 0.1, 'mínimo (12:00) = 0.1/s');
+assert.strictEqual(scfg.maxSpawnRate, 0.5, 'máximo (00:00, día 0) = 0.5/s');
+assert.strictEqual(scfg.maxSpawnRateCap, 4, 'tope del máximo = 4/s');
+assert.strictEqual(scfg.dailyMaxIncrease, 1, 'el máximo sube +1 por día');
+assert.strictEqual(scfg.enemyHpGrowthPerDay, 0.05, 'vida enemiga +5% por día');
+
+game.day = 0;
+game.setTime(0);
+assert.ok(Math.abs(game.enemySpawnRate() - 0.5) < 1e-9, '00:00 → 0.5/s');
+game.setTime(12);
+assert.ok(Math.abs(game.enemySpawnRate() - 0.1) < 1e-9, '12:00 → 0.1/s');
+game.setTime(6);
+assert.ok(Math.abs(game.enemySpawnRate() - 0.3) < 1e-9, '06:00 → 0.3/s (intermedio)');
+
+// el máximo crece +1 cada día y se topa en 4
+game.setTime(0);
+game.day = 3;
+assert.ok(Math.abs(game.enemySpawnRate() - 3.5) < 1e-9, 'día 3 → 3.5/s');
+game.day = 10;
+assert.ok(Math.abs(game.enemySpawnRate() - 4) < 1e-9, 'día 10 → tope 4/s');
+
+// vida de enemigos: +5% compuesto por día y aplicada al nacer
+game.day = 0;
+assert.ok(Math.abs(game.enemyHp() - 600) < 1e-9, 'día 0 → 600 hp');
+game.day = 2;
+assert.ok(
+  Math.abs(game.enemyHp() - 600 * 1.05 * 1.05) < 1e-6,
+  'día 2 → +5% compuesto'
+);
+game.spawnEnemy();
+const newborn = game.entities[game.entities.length - 1];
+assert.ok(newborn instanceof E.Enemy, 'spawnEnemy añade un enemigo');
+assert.ok(
+  Math.abs(newborn.maxHp - 661.5) < 1e-6,
+  `spawnEnemy aplica la vida del día (${newborn.maxHp})`
+);
+game.day = 0;
+
+// la medianoche natural (reloj dando la vuelta) incrementa el día
+game.setTime(23.9999);
+const dayBefore = game.day;
+game.update(1 / 60);
+assert.strictEqual(game.day, dayBefore + 1, 'vuelta de medianoche → día+1');
+
+// bloques: vida ×3 (120 → 360)
+assert.strictEqual(new E.Block(32, 32).maxHp, 360, 'bloque con 360 hp');
 
 console.log('OK engine-headless\n');

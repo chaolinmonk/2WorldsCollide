@@ -3,7 +3,7 @@
  *
  * - Nace dinámico (con física). Tras 2s sin recibir daño se pega a la
  *   grilla más cercana y queda estático (si la celda está libre).
- * - Tiene durabilidad (hp, por defecto 120 ≈ 3 golpes). Las balas le
+ * - Tiene durabilidad (hp, por defecto 360 ≈ 9 golpes). Las balas le
  *   hacen daño con su `damage` (el jugador solo si el item tiene
  *   "Mining"; los enemigos con -30%); solo se deja empujar con 75% de
  *   vida o menos.
@@ -19,9 +19,9 @@ class Block extends Entity {
     this.y = this.gridY * 16 + 8;
     this.color = options.color ?? '#8b6b4a';
     // Durabilidad: con el modelo de daño por `damage` (40 por bala base)
-    // 120 aguanta ~3 golpes (el jugador solo con "Mining"; los enemigos
+    // 360 aguanta ~9 golpes (el jugador solo con "Mining"; los enemigos
     // siempre, con su daño -30%). Cambiar aquí para equilibrar.
-    this.maxHp = options.hp ?? 120;
+    this.maxHp = options.hp ?? 360;
     this.hp = this.maxHp;
     this.static = false;
     this.vx = 0;

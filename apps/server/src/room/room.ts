@@ -382,6 +382,7 @@ export class Room {
       blocks,
       score: g.score,
       timeOfDay: g.timeOfDay,
+      day: g.day,
       timeRunning: !!g.timeRunning,
       spawnEnemiesEnabled: !!g.spawnEnemiesEnabled,
       friendlyFire: !!g.friendlyFire,

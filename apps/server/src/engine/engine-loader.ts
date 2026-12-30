@@ -18,7 +18,7 @@ const EXPORT_SNIPPET = `
 ;globalThis.__ENGINE__ = {
   Game, Player, Enemy, Block, Projectile, Weapon, Controls, StatManager,
   FloatingTexts, ARSENAL_BY_ID, ARSENAL_ITEMS, WEAPON_SLOTS, UPGRADE_SLOTS,
-  BALA_ITEM, loadJsonSync
+  BALA_ITEM, loadJsonSync, spawnConfig
 };
 `;
 

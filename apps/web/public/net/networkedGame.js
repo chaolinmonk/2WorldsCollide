@@ -241,6 +241,7 @@
           this.spawnEnemiesEnabled = msg.spawnEnemiesEnabled;
         }
         this.timeOfDay = msg.timeOfDay;
+        if (msg.day != null) this.day = msg.day;
         if (msg.timeRunning != null) this.timeRunning = msg.timeRunning;
         if (msg.friendlyFire != null) this.friendlyFire = msg.friendlyFire;
       } finally {

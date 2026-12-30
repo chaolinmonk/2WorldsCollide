@@ -2,6 +2,35 @@
  * Game: gestiona el mundo, las entidades, las colisiones y el HUD.
  * Usa el GameLoop y el motor de Controls por composición.
  */
+
+// ---------------------------------------------------- spawn rate (JSON)
+// Aparición de enemigos por hora y día, editable en
+// js/config/spawnrate.json:
+//   - la tasa va de minSpawnRate (mínimo del día, a las 12:00) hasta
+//     maxSpawnRate (máximo, a las 00:00) con curva coseno suave;
+//   - cada día nuevo (al dar la vuelta el reloj por medianoche) el
+//     máximo sube dailyMaxIncrease hasta maxSpawnRateCap;
+//   - los enemigos nacen con +enemyHpGrowthPerDay de vida por día
+//     (compuesto: día 1 = +5%, día 2 = +10.25%...).
+// Si el JSON no se lee (file:// o inválido) se usan estos defaults.
+const SPAWN_CONFIG_DEFAULTS = {
+  minSpawnRate: 0.1,        // enemigos/s a las 12:00 (mediodía)
+  maxSpawnRate: 0.5,        // enemigos/s a las 00:00 (día 0)
+  maxSpawnRateCap: 4,       // tope del máximo al acumular días
+  dailyMaxIncrease: 1,      // +al máximo por día que pasa
+  enemyHpGrowthPerDay: 0.05 // +5% de vida por día (compuesto)
+};
+
+let _spawnConfig = null;
+/** Config de spawn (lazy): js/config/spawnrate.json + defaults. */
+function spawnConfig() {
+  if (_spawnConfig === null) {
+    const json = loadJsonSync('js/config/spawnrate.json');
+    _spawnConfig = Object.assign({}, SPAWN_CONFIG_DEFAULTS, json || {});
+  }
+  return _spawnConfig;
+}
+
 class Game {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -26,6 +55,7 @@ class Game {
     this.timeOfDay = 7;      // horas de juego (0..24), empieza a las 7am
     this.timePerHour = 50;   // segundos reales por hora de juego
     this.timeRunning = true;
+    this.day = 0;            // días transcurridos (+1 al pasar medianoche)
 
     // Zoom con Ctrl (para apuntar con más precisión)
     this.zoom = 1;
@@ -91,7 +121,7 @@ class Game {
     this.paused = false; // la UI de inventario pausa el juego
 
     this.enemyTimer = 0;
-    this.enemyInterval = 1.5; // segundos entre apariciones
+    this.enemyInterval = 1.5; // inicial; se recalcula con enemySpawnRate()
     this.spawnEnemiesEnabled = true;
 
     // Fuego amigo (toggle en el panel de debug TAB): ON → las balas de un
@@ -394,7 +424,10 @@ class Game {
       y = Math.max(20, Math.min(floorY - 12, y));
     }
 
-    const enemy = new Enemy(x, y, { type: isFlyer ? 'flyer' : 'walker' });
+    const enemy = new Enemy(x, y, {
+      type: isFlyer ? 'flyer' : 'walker',
+      hp: this.enemyHp() // +5% por día transcurrido (spawnrate.json)
+    });
 
     if (isFlyer) {
       // 50% de los voladores con behaviour especial + disparo
@@ -449,9 +482,13 @@ class Game {
   update(dt) {
     if (this.gameOver || this.paused) return;
 
-    // Ciclo día/noche (24 h = 20 min reales)
+    // Ciclo día/noche (24 h = 20 min reales). Al dar la vuelta por
+    // medianoche empieza un día nuevo: sube el spawn rate máximo y la
+    // vida de los enemigos (ver js/config/spawnrate.json).
     if (this.timeRunning) {
+      const prev = this.timeOfDay;
       this.timeOfDay = (this.timeOfDay + dt / this.timePerHour) % 24;
+      if (this.timeOfDay < prev) this.day++;
     }
 
     // Deriva de las capas del fondo (nubes moviéndose solas)
@@ -462,13 +499,15 @@ class Game {
       if (p.equippedWeapon) p.equippedWeapon.update(dt);
     }
 
-    // Aparición de enemigos (cada vez algo más frecuente)
+    // Aparición de enemigos: tasa por hora (máx. a las 00:00, mín. a las
+    // 12:00) que crece con cada día — ver js/config/spawnrate.json
     this.enemyTimer -= dt;
     if (this.enemyTimer <= 0) {
+      const rate = this.enemySpawnRate();
+      this.enemyInterval = rate > 0 ? 1 / rate : 9999;
       this.enemyTimer = this.enemyInterval;
       if (this.spawnEnemiesEnabled) {
         this.spawnEnemy();
-        this.enemyInterval = Math.max(0.5, this.enemyInterval - 0.02);
       }
     }
 
@@ -555,6 +594,33 @@ class Game {
   /** Fija la hora de juego (0..24, acepta negativos y >24). */
   setTime(h) {
     this.timeOfDay = ((h % 24) + 24) % 24;
+  }
+
+  /** Tasa máxima de spawn del día actual: crece +dailyMaxIncrease por
+   *  día y nunca supera maxSpawnRateCap (js/config/spawnrate.json). */
+  nightMaxRate() {
+    const cfg = spawnConfig();
+    return Math.min(
+      cfg.maxSpawnRate + cfg.dailyMaxIncrease * this.day,
+      cfg.maxSpawnRateCap
+    );
+  }
+
+  /**
+   * Spawn rate actual (enemigos/s) según la hora: máximo a las 00:00,
+   * mínimo a las 12:00, con curva coseno suave entre ambos.
+   */
+  enemySpawnRate() {
+    const cfg = spawnConfig();
+    const t = 0.5 + 0.5 * Math.cos((2 * Math.PI * this.timeOfDay) / 24);
+    return cfg.minSpawnRate + (this.nightMaxRate() - cfg.minSpawnRate) * t;
+  }
+
+  /** Vida de los enemigos que nacen hoy: +enemyHpGrowthPerDay por día
+   *  (compuesto) sobre ENEMY_HP base (spawnrate.json). */
+  enemyHp() {
+    const cfg = spawnConfig();
+    return ENEMY_HP * Math.pow(1 + cfg.enemyHpGrowthPerDay, this.day);
   }
 
   /** ¿Es de noche? (19:00–07:00) */
