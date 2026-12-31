@@ -291,7 +291,7 @@ class Player extends Entity {
     if (this.weaponSprite) {
       // Sprite 32x32 pixel-art (asset inclinado 45°). Se rota -45° para verse horizontal.
       ctx.save();
-      ctx.rotate(-Math.PI / 4);
+      ctx.rotate(Math.PI / 4);
       drawn = this.weaponSprite.draw(ctx, 10, 0, 32, 32, false);
       ctx.restore();
     }
