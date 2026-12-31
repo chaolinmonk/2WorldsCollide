@@ -512,10 +512,11 @@
       this.background.update(dt);
       this.floaters.update(dt);
 
-      // zoom con Ctrl (misma lógica que Game.update)
+      // rueda de armas (botón central) + zoom
+      if (this._updateWeaponWheel) this._updateWeaponWheel(dt);
       var keys = this.controls.keys;
-      this.zoomTarget =
-        keys.has('ControlLeft') || keys.has('ControlRight') ? this.zoomHotkey : 1;
+      var ctrlZoom = keys.has('ControlLeft') || keys.has('ControlRight');
+      this.zoomTarget = (ctrlZoom || this.weaponWheelOpen) ? this.zoomHotkey : 1;
       this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 12);
       if (Math.abs(this.zoomTarget - this.zoom) < 0.001) this.zoom = this.zoomTarget;
 

@@ -30,7 +30,11 @@ class Controls {
       this.mouse.x = (e.clientX - rect.left) * scaleX;
       this.mouse.y = (e.clientY - rect.top) * scaleY;
     };
-    this._onMouseDown = (e) => this.mouseButtons.add(e.button);
+    this._onMouseDown = (e) => {
+      this.mouseButtons.add(e.button);
+      // botón central: evitar autoscroll del navegador
+      if (e.button === 1) e.preventDefault();
+    };
     this._onMouseUp = (e) => this.mouseButtons.delete(e.button);
     this._onContextMenu = (e) => e.preventDefault();
     this._onBlur = () => {

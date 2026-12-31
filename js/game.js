@@ -64,6 +64,12 @@ class Game {
     this.zoomTarget = 1;
     this.zoomHotkey = 2; // factor de zoom mientras se mantiene Ctrl
 
+    // Rueda de armas (botón central del mouse): máx 9, radio 4 bloques.
+    this.weaponWheelOpen = false;
+    this.weaponWheelIndex = -1; // slot seleccionado en la rueda
+    this.weaponWheelAngle = 0;  // rotación lenta del sprite
+    this.weaponWheelRadius = 4 * 16; // 4 bloques de 16px = 64px
+
     // Rango máximo de colocación de bloques (en píxeles): 8 bloques
     this.blockPlaceRange = 8 * 16;
 
@@ -558,12 +564,14 @@ class Game {
     this.blocks = this.blocks.filter((b) => b.alive);
     this.entities = this.entities.filter((e) => e.alive);
 
-    // Zoom con Ctrl (suave): mantiene al jugador en el centro de la vista
-    // para que la dirección de apunte no cambie al hacer zoom
+    // Rueda de armas (botón central): mantener para abrir, soltar para elegir
+    this._updateWeaponWheel(dt);
+
+    // Zoom con Ctrl (suave) o mientras la rueda de armas está activa.
+    // Mantiene al jugador en el centro de la vista.
     const keys = this.controls.keys;
-    this.zoomTarget = (keys.has('ControlLeft') || keys.has('ControlRight'))
-      ? this.zoomHotkey
-      : 1;
+    const ctrlZoom = (keys.has('ControlLeft') || keys.has('ControlRight'));
+    this.zoomTarget = (ctrlZoom || this.weaponWheelOpen) ? this.zoomHotkey : 1;
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 12);
     if (Math.abs(this.zoomTarget - this.zoom) < 0.001) this.zoom = this.zoomTarget;
 
@@ -688,6 +696,130 @@ class Game {
     this.cameraX = Math.max(0, Math.min(maxCamX, targetX));
   }
 
+  _updateWeaponWheel(dt) {
+    const wheelPressed = this.controls.isMouseDown(1);
+    if (wheelPressed && !this.weaponWheelOpen) {
+      this.weaponWheelOpen = true;
+    }
+    if (this.weaponWheelOpen) {
+      this.weaponWheelAngle += dt * 0.4; // gira lento
+      this.weaponWheelIndex = this._weaponWheelHoverIndex();
+      if (!wheelPressed) {
+        // soltar: equipar arma seleccionada
+        const list = this.weapons || [];
+        if (this.weaponWheelIndex >= 0 && this.weaponWheelIndex < list.length) {
+          this.equipWeapon(list[this.weaponWheelIndex], this.player);
+          this.selectedWeapon = list[this.weaponWheelIndex];
+        }
+        this.weaponWheelOpen = false;
+        this.weaponWheelIndex = -1;
+      }
+    }
+  }
+
+  _weaponWheelHoverIndex() {
+    const list = this.weapons || [];
+    if (!list.length) return -1;
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const mx = this.controls.mouse.x - cx;
+    const my = this.controls.mouse.y - cy;
+    const dist = Math.hypot(mx, my);
+    if (dist < 10) return -1; // centro muerto
+    // ángulo 0 = arriba, sentido horario
+    let ang = Math.atan2(mx, -my);
+    if (ang < 0) ang += Math.PI * 2;
+    const step = (Math.PI * 2) / 9;
+    const idx = Math.round(ang / step) % 9;
+    return idx < list.length ? idx : -1;
+  }
+
+  drawWeaponWheel(ctx) {
+    if (!this.weaponWheelOpen) return;
+    const list = this.weapons || [];
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const r = this.weaponWheelRadius; // 4 bloques = 64px
+    const step = (Math.PI * 2) / 9; // 40° por slot
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // fondo suave
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // anillo exterior giratorio (sprite procedural, gira lento)
+    ctx.save();
+    ctx.rotate(this.weaponWheelAngle);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 18, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const inner = r + 14;
+      const outer = r + 22;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,220,120,0.8)' : 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = i % 3 === 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 9 slots (40°)
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI / 2 + i * step; // 0 arriba
+      const sx = Math.cos(a) * r;
+      const sy = Math.sin(a) * r;
+      const has = i < list.length;
+      const sel = i === this.weaponWheelIndex;
+      const equipped = has && this.player && this.player.equippedWeapon === list[i];
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, 18, 0, Math.PI * 2);
+      ctx.fillStyle = sel ? 'rgba(255,220,120,0.9)' : (has ? 'rgba(40,40,40,0.85)' : 'rgba(20,20,20,0.45)');
+      ctx.fill();
+      ctx.strokeStyle = equipped ? '#7CFC7C' : (sel ? '#ffffff' : 'rgba(255,255,255,0.25)');
+      ctx.lineWidth = sel ? 2 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = sel ? '#111' : (has ? '#fff' : 'rgba(255,255,255,0.2)');
+      ctx.font = has ? 'bold 13px monospace' : '12px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const icon = has ? String((list[i].icon !== undefined && list[i].icon !== null) ? list[i].icon : (i + 1)) : String(i + 1);
+      ctx.fillText(icon, sx, sy);
+    }
+
+    // centro
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // nombre del arma seleccionada
+    const selIdx = this.weaponWheelIndex;
+    if (selIdx >= 0 && selIdx < list.length) {
+      const name = list[selIdx].name || ('Arma ' + (selIdx + 1));
+      ctx.fillStyle = '#fff';
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(name, 0, r + 30);
+    }
+
+    ctx.restore();
+  }
+
   draw() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -743,6 +875,7 @@ class Game {
     // UI en espacio de pantalla
     this.drawCrosshair(ctx);
     this.drawHud(ctx);
+    this.drawWeaponWheel(ctx);
 
     if (this.gameOver) this.drawGameOver(ctx);
   }
