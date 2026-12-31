@@ -187,9 +187,16 @@ class Player extends Entity {
     const aimLen = Math.hypot(ax, ay);
     if (aimLen > 0) this.aimAngle = Math.atan2(ay, ax);
 
-    // Disparo desde los hombros hacia el mouse (coordenadas de mundo)
+    // Disparo desde la punta del arma hacia el mouse (coordenadas de mundo)
     if (controls.isMouseDown(0) && aimLen > 0 && this.equippedWeapon) {
-      const fired = this.equippedWeapon.fire(game, sp.x, sp.y, this.aimAngle);
+      const cosA = Math.cos(this.aimAngle);
+      const sinA = Math.sin(this.aimAngle);
+      const signY = cosA < 0 ? -1 : 1; // espejo cuando apunta a la izquierda
+      const muzzleFwd = 26;
+      const muzzleUp = -12; // punta superior derecha del arma
+      const mx = sp.x + cosA * muzzleFwd - sinA * (muzzleUp * signY);
+      const my = sp.y + sinA * muzzleFwd + cosA * (muzzleUp * signY);
+      const fired = this.equippedWeapon.fire(game, mx, my, this.aimAngle);
       if (fired && this.weaponSprite && this.weaponSprite.sheet && this.weaponSprite.sheet.animations && this.weaponSprite.sheet.animations.shoot) {
         const cd = Math.max(0.05, this.equippedWeapon.cooldown || this.stats.get('fireCooldown') || 0.2);
         this.weaponSprite.play('shoot', true, { fps: 4 / cd });

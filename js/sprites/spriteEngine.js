@@ -248,7 +248,20 @@ class SpriteEngine {
 
   /** Crea un Animator para una entidad (null si no hay sheet). */
   createAnimator(id, initial) {
-    const sheet = this.get(id);
+    let sheet = this.get(id);
+    if (!sheet) {
+      // fallback on-the-fly (por si el manifest no lo registr�)
+      const def = SpriteEngine.fallback(id);
+      if (def) {
+        this.sheets.set(id, new SpriteSheet(def, null));
+        sheet = this.sheets.get(id);
+        if (def.image) {
+          const img = new Image();
+          img.onload = () => { sheet.image = img; sheet.columns = sheet.def.columns || Math.floor(img.width / sheet.fw); sheet.ready = true; };
+          img.src = def.image;
+        }
+      }
+    }
     if (!sheet) return null;
     return new Animator(sheet, initial || sheet.defaultAnim);
   }
