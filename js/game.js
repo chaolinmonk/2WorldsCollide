@@ -47,7 +47,7 @@ class Game {
 
     // Mundo (sin scroll horizontal, solo vertical)
     this.worldHeight = this.height * 4;
-    this.gravity = 1400;
+    this.gravity = 1800;
     this.cameraY = 0;
     this.cameraX = 0;
 

@@ -92,13 +92,17 @@ class Player extends Entity {
     const controls = this.controls || game.controls;
     const keys = controls.keys;
 
-    // Movimiento horizontal
+    // Movimiento horizontal (aceleración leve hasta velocidad máxima)
     let dx = 0;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
 
-    const speed = this.stats.get('moveSpeed');
-    this.vx = dx * speed;
+    const ctrlHeld = keys.has('ControlLeft') || keys.has('ControlRight');
+    const maxSpeed = this.stats.get('moveSpeed') * (ctrlHeld ? 0.5 : 1);
+    const targetVx = dx * maxSpeed;
+    const accel = 1800; // px/s^2
+    if (this.vx < targetVx) this.vx = Math.min(targetVx, this.vx + accel * dt);
+    else if (this.vx > targetVx) this.vx = Math.max(targetVx, this.vx - accel * dt);
 
     // Salto
     const wantsJump = keys.has('KeyW') || keys.has('ArrowUp') || keys.has('Space');
