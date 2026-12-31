@@ -163,11 +163,38 @@ class Projectile extends Entity {
    * @param {number} ratio - bouncynessRatio (multiplicador de velocidad)
    */
   bounce(axis, ratio) {
-    const impactSpeed = Math.max(0, this.speed); // velocidad antes de chocar
+    const b = this.behaviour;
+    const hasVel = b && typeof b.vx === 'number' && typeof b.vy === 'number';
+    // velocidad real de impacto (para behaviours con velocidad interna)
+    const impactSpeed = hasVel ? Math.hypot(b.vx, b.vy) : Math.max(0, this.speed);
     this.speed = impactSpeed * ratio; // porcentaje de la velocidad de impacto
     if (axis === 'x') this.dirX = -this.dirX;
     else this.dirY = -this.dirY;
     this.angle = Math.atan2(this.dirY, this.dirX);
+
+    // Sincronizar behaviour con velocidad interna (ej. Gravity) para que
+    // el rebote no se "deshaga" en el siguiente frame.
+    if (hasVel) {
+      if (axis === 'x') b.vx = -b.vx;
+      else b.vy = -b.vy;
+      b.vx *= ratio;
+      b.vy *= ratio;
+      // evitar jitter infinito al reposar: umbral pequeño
+      if (Math.abs(b.vy) < 25 && axis === 'y') b.vy = 0;
+      if (Math.abs(b.vx) < 25 && axis === 'x') b.vx = 0;
+      const s = Math.hypot(b.vx, b.vy);
+      if (s > 0) {
+        if (b.dir) { b.dir.x = b.vx / s; b.dir.y = b.vy / s; }
+        else { b.dir = { x: b.vx / s, y: b.vy / s }; }
+      } else {
+        // quedó en reposo
+        this.speed = 0;
+      }
+      // también sincronizar posición (CCD pudo haber corregido)
+      if (b.pos) { b.pos.x = this.x; b.pos.y = this.y; }
+    } else if (this.speed < 25) {
+      this.speed = 0;
+    }
   }
 
   /** Lanza el payload del trigger en (x, y): `count` balas en abanico. */

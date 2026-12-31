@@ -28,6 +28,9 @@ class Gravity extends Behaviour {
 
   update(entity, dt, game) {
     if (!this._started) this.start(entity);
+    // Sincronizar con la posición real (CCD/rebotes pueden haberla corregido)
+    this.pos.x = entity.x;
+    this.pos.y = entity.y;
     const g = this.gravity ?? (game && game.gravity) ?? 1400;
     this.vy += g * dt;
     this.pos.x += this.vx * dt;
