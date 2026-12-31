@@ -13,13 +13,18 @@ class Controls {
     this._onKeyDown = (e) => {
       // No bloquear teclas al escribir en inputs (nombre del arma en la UI)
       const tag = e.target && e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
       this.keys.add(e.code);
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-        e.preventDefault();
-      }
+      // Bloquear atajos nativos del navegador mientras se juega (Ctrl+W, etc.)
+      // Nota: algunos atajos del navegador no son cancelables por seguridad.
+      e.preventDefault();
     };
-    this._onKeyUp = (e) => this.keys.delete(e.code);
+    this._onKeyUp = (e) => {
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+      this.keys.delete(e.code);
+      e.preventDefault();
+    };
     this._onMouseMove = (e) => {
       const rect = this.canvas.getBoundingClientRect();
       // Escala píxeles CSS → píxeles del canvas: el canvas puede estar
