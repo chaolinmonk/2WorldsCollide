@@ -515,8 +515,8 @@
       // rueda de armas (botón central) + zoom
       if (this._updateWeaponWheel) this._updateWeaponWheel(dt);
       var keys = this.controls.keys;
-      var ctrlZoom = keys.has('ControlLeft') || keys.has('ControlRight');
-      this.zoomTarget = (ctrlZoom || this.weaponWheelOpen) ? this.zoomHotkey : 1;
+      var shiftZoom = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      this.zoomTarget = (shiftZoom || this.weaponWheelOpen) ? this.zoomHotkey : 1;
       this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 12);
       if (Math.abs(this.zoomTarget - this.zoom) < 0.001) this.zoom = this.zoomTarget;
 

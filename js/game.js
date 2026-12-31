@@ -59,7 +59,7 @@ class Game {
     this.timeRunning = true;
     this.day = 0;            // días transcurridos (+1 al pasar medianoche)
 
-    // Zoom con Ctrl (para apuntar con más precisión)
+    // Zoom con Shift (para apuntar con más precisión)
     this.zoom = 1;
     this.zoomTarget = 1;
     this.zoomHotkey = 2; // factor de zoom mientras se mantiene Ctrl
@@ -567,11 +567,11 @@ class Game {
     // Rueda de armas (botón central): mantener para abrir, soltar para elegir
     this._updateWeaponWheel(dt);
 
-    // Zoom con Ctrl (suave) o mientras la rueda de armas está activa.
+    // Zoom con Shift (suave) o mientras la rueda de armas está activa.
     // Mantiene al jugador en el centro de la vista.
     const keys = this.controls.keys;
-    const ctrlZoom = (keys.has('ControlLeft') || keys.has('ControlRight'));
-    this.zoomTarget = (ctrlZoom || this.weaponWheelOpen) ? this.zoomHotkey : 1;
+    const shiftZoom = (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+    this.zoomTarget = (shiftZoom || this.weaponWheelOpen) ? this.zoomHotkey : 1;
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 12);
     if (Math.abs(this.zoomTarget - this.zoom) < 0.001) this.zoom = this.zoomTarget;
 

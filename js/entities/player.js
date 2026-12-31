@@ -97,15 +97,12 @@ class Player extends Entity {
     if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
 
-    const ctrlHeld = keys.has('ControlLeft') || keys.has('ControlRight');
-    const maxSpeed = this.stats.get('moveSpeed') * (ctrlHeld ? 0.5 : 1);
+    const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const maxSpeed = this.stats.get('moveSpeed') * (shiftHeld ? 0.5 : 1);
     const targetVx = dx * maxSpeed;
-    // Aceleración suave por subpíxeles (estilo Mario): rampa exponencial,
-    // arranque muy leve para no descalibrar saltos al escalar.
-    const lerp = 1 - Math.pow(0.0005, dt); // ~7.6/s, suave y estable por frame
-    this.vx += (targetVx - this.vx) * lerp;
-    if (Math.abs(targetVx - this.vx) < 0.5) this.vx = targetVx;
-    if (dx === 0 && Math.abs(this.vx) < 1) this.vx = 0;
+    // Sin rampa: arranque/desaceleración abruptos (evita "resortera" al
+    // chocar con pared/bloque y saltar: no acumula velocidad desde 0).
+    this.vx = targetVx;
 
     // Salto
     const wantsJump = keys.has('KeyW') || keys.has('ArrowUp') || keys.has('Space');
