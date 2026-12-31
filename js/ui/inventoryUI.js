@@ -18,6 +18,21 @@
  * mejoras. Clic en slot ocupado (sin ítem seleccionado) lo vacía;
  * clic derecho también lo vacía.
  */
+function weaponSpritePreview(w) {
+  const sheetId = w && w.spriteSheet;
+  if (!sheetId) return esc(w ? w.icon : '-');
+  const sheet = (typeof SPRITES !== 'undefined' && SPRITES.get) ? SPRITES.get(sheetId) : null;
+  const img = sheet && sheet.def && sheet.def.image;
+  if (!img) return esc(w.icon || '?');
+  const idleFrame = 1;
+  const fw = (sheet.def.frameWidth || 32);
+  const fh = (sheet.def.frameHeight || 32);
+  const cols = sheet.def.columns || 4;
+  const fx = (idleFrame % cols) * fw;
+  const fy = Math.floor(idleFrame / cols) * fh;
+  return '<div style="width:' + fw + 'px;height:' + fh + 'px;background-image:url(\'' + img + '\');background-position:-' + fx + 'px -' + fy + 'px;image-rendering:pixelated;margin:0 auto;"></div>';
+}
+
 class InventoryUI {
   constructor(game) {
     this.game = game;
@@ -167,12 +182,25 @@ class InventoryUI {
   }
 
   _onChange(e) {
-    const el = e.target && e.target.closest ? e.target.closest('[data-action="rename"]') : null;
+    const el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
     if (!el) return;
-    const w = this.game.selectedWeapon;
-    if (w) {
-      const name = el.value.trim();
-      if (name) w.name = name; // sin re-render para no perder el foco
+    const action = el.dataset.action;
+    if (action === 'rename') {
+      const w = this.game.selectedWeapon;
+      if (w) {
+        const name = el.value.trim();
+        if (name) w.name = name; // sin re-render para no perder el foco
+      }
+      return;
+    }
+    if (action === 'weapon-sprite') {
+      const w = this.game.selectedWeapon;
+      if (!w) return;
+      w.spriteSheet = el.value || null;
+      if (this.game.equippedWeapon === w && this.game.equipWeapon) this.game.equipWeapon(w, w.ownerPlayer || this.game.player);
+      this.render();
+      if (typeof netSendWeaponEdit === 'function') netSendWeaponEdit(w);
+      return;
     }
   }
 
@@ -205,7 +233,7 @@ class InventoryUI {
       `<div class="slot create ${maxWeapons ? 'disabled' : ''}" data-action="create-weapon" title="${maxWeapons ? 'Máximo 9 armas' : 'Crear arma nueva'}">+</div>`,
       ...g.weapons.map((x) => `
         <div class="slot weapon-slot ${x === w ? 'selected' : ''} ${x === equipped ? 'equipped' : ''}"
-             data-action="select-weapon" data-id="${x.id}" title="${esc(x.name)}${x === equipped ? ' (equipada)' : ''}">${x.icon}</div>`)
+             data-action="select-weapon" data-id="${x.id}" title="${esc(x.name)}${x === equipped ? ' (equipada)' : ''}">${x.spriteSheet ? weaponSpritePreview(x) : x.icon}</div>`)
     ].join('');
 
     // Fila inferior, columna 2: biblioteca (5 columnas con scroll)
@@ -217,9 +245,14 @@ class InventoryUI {
       <div class="inventory-panel">
         <div class="inv-edit-row">
           <div class="inv-weapon-col">
-            <div class="slot weapon-slot big ${w === equipped ? 'equipped' : ''}" title="${esc(w ? w.name : '')}">${w ? w.icon : '-'}</div>
+            <div class="slot weapon-slot big ${w === equipped ? 'equipped' : ''}" title="${esc(w ? w.name : '')}">${w ? (w.spriteSheet ? weaponSpritePreview(w) : esc(w.icon)) : '-'}</div>
             <input class="inv-name" data-action="rename" maxlength="14" placeholder="Nombre del arma"
                    value="${esc(w ? w.name : '')}" ${w ? '' : 'disabled'}>
+            <select class="inv-name" data-action="weapon-sprite" ${w ? '' : 'disabled'} title="Sprite del arma (debug)">
+              <option value="" ${!w || !w.spriteSheet ? 'selected' : ''}>(sin sprite)</option>
+              <option value="weapon" ${w && w.spriteSheet === 'weapon' ? 'selected' : ''}>weapon</option>
+              <option value="enchanted-nail" ${w && w.spriteSheet === 'enchanted-nail' ? 'selected' : ''}>enchanted-nail</option>
+            </select>
             <button class="inv-btn" data-action="equip" ${!w || w === equipped ? 'disabled' : ''}>
               ${w === equipped ? '✓ Equipada' : 'Equipar'}
             </button>

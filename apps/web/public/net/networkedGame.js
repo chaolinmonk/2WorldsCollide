@@ -635,7 +635,8 @@
         this.socket.emit('weaponEdit', {
           weaponId: weapon.id,
           slots: slotIds(weapon.slots),
-          upgradeSlots: slotIds(weapon.upgradeSlots)
+          upgradeSlots: slotIds(weapon.upgradeSlots),
+          spriteSheet: weapon.spriteSheet || null
         });
       }
     }

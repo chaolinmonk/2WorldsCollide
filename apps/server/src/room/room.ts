@@ -225,7 +225,15 @@ export class Room {
       w.upgradeSlots = ups;
     }
 
-    this.game.refreshWeapon(w, player); // recalcula triggers/mejoras del dueño
+    if (msg && Object.prototype.hasOwnProperty.call(msg, 'spriteSheet')) {
+      w.spriteSheet = msg.spriteSheet || null;
+    }
+
+    if (player.equippedWeapon === w) {
+      this.game.equipWeapon(w, player); // refresca sprite
+    } else {
+      this.game.refreshWeapon(w, player);
+    }
     return this.buildWeaponState(playerId, 'ack');
   }
 
