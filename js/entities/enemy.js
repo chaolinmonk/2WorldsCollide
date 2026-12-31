@@ -207,7 +207,14 @@ class Enemy extends Entity {
     if (this.hp <= 0) {
       this.hp = 0;
       this.destroy();
-      if (game) game.score++; // muerte de enemigo: puntuación
+      if (game) {
+        game.score++;
+        const rewardTarget = (game.primaryTarget ? game.primaryTarget(this) : game.player);
+        if (rewardTarget && rewardTarget.alive) {
+          if (typeof rewardTarget.addXp === 'function') rewardTarget.addXp(10);
+          if (typeof rewardTarget.constructionPoints === 'number') rewardTarget.constructionPoints += 2;
+        }
+      }
     }
     return dmg;
   }

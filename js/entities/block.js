@@ -23,6 +23,7 @@ class Block extends Entity {
     // siempre, con su daño -30%). Cambiar aquí para equilibrar.
     this.maxHp = options.hp ?? 360;
     this.hp = this.maxHp;
+    this.cost = options.cost ?? 1; // puntos de construcción para colocarlo
     this.static = false;
     this.vx = 0;
     this.vy = 0;

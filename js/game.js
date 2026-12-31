@@ -122,6 +122,7 @@ class Game {
       // Arma inicial: nace con una 'bala' en el slot 0 (sin ella no dispara)
       const initial = this.createWeapon('Pistola');
       this.equipWeapon(initial);
+      this.createWeapon('Pistola 2');
     }
 
     this.score = 0;
@@ -160,7 +161,13 @@ class Game {
     p.controls = controls;
     this.add(p);
     this.players.set(p.id, p);
-    if (!this.player) this.player = p; // ancla de cámara inicial
+    if (!this.player) this.player = p; // ancla de camara inicial
+    // Armas iniciales por defecto (2)
+    if (p.weapons.length === 0) {
+      const w1 = this.createWeapon('Pistola', p);
+      if (w1) this.equipWeapon(w1, p);
+      this.createWeapon('Pistola 2', p);
+    }
     return p;
   }
 
@@ -355,9 +362,22 @@ class Game {
     const onFloorRow = (by + 8) >= floorY - 0.5;
     if (!hasNeighborBlock && !onFloorRow) return null;
 
-    const block = new Block(bx, by);
-    // Por defecto no es estático: la física/soporte decidirá si se asienta.
-    // Si al colocar tiene al menos un vecino estático (4 lados), queda estático.
+    const preset = (src && typeof src.currentBlockPreset === 'function')
+      ? src.currentBlockPreset()
+      : { cost: 1, hp: 360, color: '#8b6b4a' };
+    const cost = (src && typeof src.effectiveBlockCost === 'function')
+      ? src.effectiveBlockCost(preset.cost)
+      : (preset.cost || 1);
+    if (src && typeof src.constructionPoints === 'number' && src.constructionPoints < cost) {
+      return null;
+    }
+
+    const block = new Block(bx, by, { hp: preset.hp, cost, color: preset.color });
+    if (src && typeof src.constructionPoints === 'number') {
+      src.constructionPoints -= cost;
+    }
+    // Por defecto no es estatico: la fisica/soporte decidira si se asienta.
+    // Si al colocar tiene al menos un vecino estatico (4 lados), queda estatico.
     if (block.hasStaticNeighbor(this)) {
       block.snapToGrid(this);
     }
@@ -959,8 +979,12 @@ class Game {
     ctx.fillStyle = '#ffffff';
     ctx.font = '14px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('A/D mover | W/Space saltar | Clic izq disparar | Clic der colocar bloque (8 bloques de alcance) | E: inventario | P: spawn | Ctrl: zoom | TAB: debug', 10, 20);
-    ctx.fillText('Puntos: ' + this.score + ' | Spawn enemigos: ' + (this.spawnEnemiesEnabled ? 'ON' : 'OFF'), 10, 40);
+    ctx.fillText('A/D mover | W/Space saltar | Clic izq disparar | Clic der colocar bloque (8 bloques de alcance) | E: inventario | P: spawn | Shift: zoom | TAB: debug', 10, 20);
+    const bp = this.player && typeof this.player.constructionPoints === 'number' ? this.player.constructionPoints : 0;
+    const xp = this.player ? (this.player.xp || 0) : 0;
+    const lvl = this.player ? (this.player.level || 1) : 1;
+    const nx = this.player && this.player.xpToNextLevel ? this.player.xpToNextLevel() : 50;
+    ctx.fillText('Puntos: ' + this.score + ' | Construccion: ' + bp + ' | XP: ' + xp + '/' + nx + ' | Nv: ' + lvl + ' | Spawn: ' + (this.spawnEnemiesEnabled ? 'ON' : 'OFF'), 10, 40);
 
     // Vida del jugador (HP) con barra
     const hp = this.player ? Math.max(0, Math.ceil(this.player.hp)) : 0;

@@ -409,6 +409,9 @@
         if (st.facing != null) m.facing = st.facing;
         if (st.flash != null) m.flash = st.flash;
         if (st.onGround != null) m.onGround = st.onGround;
+        if (st.constructionPoints != null) m.constructionPoints = st.constructionPoints;
+        if (st.xp != null) m.xp = st.xp;
+        if (st.level != null) m.level = st.level;
       } else if (kind === 'enemy') {
         if (st.facing != null) m.facing = st.facing;
         if (st.color != null) m.color = st.color;

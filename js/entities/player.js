@@ -42,6 +42,11 @@ class Player extends Entity {
     this.blockPlaceCooldown = 0;   // timer interno
     this.blockPlaceDelay = 0.2;     // segundos entre colocaciones (0.05 = 50ms)
 
+    // Progresión / construcción
+    this.constructionPoints = 30;
+    this.xp = 0;
+    this.level = 1;
+
     // Sprite (motor de sprites): idle/run/jump. Si falta la imagen,
     // draw() devuelve false y se dibuja el rectángulo de siempre.
     this.sprite = SPRITES.createAnimator('player');
@@ -86,6 +91,36 @@ class Player extends Entity {
     this.onGround = false;
     this.flash = 1.2; // invulnerabilidad breve al volver
     this.blockPlaceCooldown = 0;
+  }
+
+  xpToNextLevel() { return 50 * this.level; }
+  buildCostDiscount() { return Math.min(0.6, (this.level - 1) * 0.03); }
+  effectiveBlockCost(baseCost) { return Math.max(1, Math.ceil(baseCost * (1 - this.buildCostDiscount()))); }
+
+  /** Nivel de bloque desbloqueado por XP/nivel (más resistente y nuevo). */
+  unlockedBlockTier() {
+    if (this.level >= 6) return 3;
+    if (this.level >= 3) return 2;
+    return 1;
+  }
+
+  /** Preset del bloque actual según nivel (coste/HP). */
+  currentBlockPreset() {
+    const tier = this.unlockedBlockTier();
+    if (tier === 3) return { cost: 4, hp: 1200, color: '#7f8c8d' }; // metal
+    if (tier === 2) return { cost: 2, hp: 720,  color: '#9a7b5a' }; // reforzado
+    return { cost: 1, hp: 360, color: '#8b6b4a' }; // básico
+  }
+
+  addXp(amount) {
+    if (!amount || amount <= 0) return;
+    this.xp += amount;
+    while (this.xp >= this.xpToNextLevel()) {
+      this.xp -= this.xpToNextLevel();
+      this.level += 1;
+      this.maxHp += 10; // XP aumenta vida
+      this.hp = Math.min(this.maxHp, this.hp + 10);
+    }
   }
 
   update(dt, game) {
@@ -250,8 +285,11 @@ class Player extends Entity {
 
     let drawn = false;
     if (this.weaponSprite) {
-      // El sprite apunta a la derecha: se centra un poco adelante del hombro
-      drawn = this.weaponSprite.draw(ctx, 7, 0, 18, 18, false);
+      // Sprite 32x32 pixel-art (asset inclinado 45°). Se rota -45° para verse horizontal.
+      ctx.save();
+      ctx.rotate(-Math.PI / 4);
+      drawn = this.weaponSprite.draw(ctx, 10, 0, 32, 32, false);
+      ctx.restore();
     }
     if (!drawn) {
       // Fallback: pistola rectangular simple (mismo color de siempre)

@@ -43,19 +43,20 @@ assert.ok(E.ARSENAL_ITEMS.length > 0, 'arsenal cargado');
 assert.ok(E.ARSENAL_BY_ID.has('bala'), 'ARSENAL_BY_ID tiene bala');
 
 // ------------------------------------------------- armas por jugador
-const w1 = game.createWeapon('Prueba', p1);
-assert.ok(w1, 'createWeapon devuelve arma');
-assert.strictEqual(w1.ownerPlayer, p1);
-assert.strictEqual(w1.id, 0, 'id del arma del jugador = 0 (max+1)');
-game.equipWeapon(w1, p1);
-assert.strictEqual(p1.equippedWeapon, w1);
-assert.ok(w1.hasBullet, 'arma nueva con bala en slot 0 dispara');
-assert.strictEqual(p1.weapons.length, 1);
+assert.strictEqual(p1.weapons.length, 2, 'jugador inicia con 2 armas');
+  const w1 = game.createWeapon('Prueba', p1);
+  assert.ok(w1, 'createWeapon devuelve arma');
+  assert.strictEqual(w1.ownerPlayer, p1);
+  assert.strictEqual(w1.id, 2, 'id del arma del jugador = 2 (tras 2 iniciales)');
+  game.equipWeapon(w1, p1);
+  assert.strictEqual(p1.equippedWeapon, w1);
+  assert.ok(w1.hasBullet, 'arma nueva con bala en slot 0 dispara');
+  assert.strictEqual(p1.weapons.length, 3);
 
-const w2 = game.createWeapon('Otra', p1);
-assert.strictEqual(w2.id, 1, 'segunda arma id = 1');
-const w3 = game.createWeapon('DeB', p2);
-assert.strictEqual(w3.id, 0, 'las armas son por jugador (id 0 para p2)');
+  const w2 = game.createWeapon('Otra', p1);
+  assert.strictEqual(w2.id, 3, 'siguiente arma id = 3');
+  const w3 = game.createWeapon('DeB', p2);
+  assert.strictEqual(w3.id, 2, 'las armas son por jugador (id 2 para p2, tras 2 iniciales)');
 
 // stats del DUEÑO al disparar
 p1.stats.add({ stat: 'multishot', op: 'add', value: 2, source: 'test' });

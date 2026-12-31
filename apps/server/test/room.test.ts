@@ -25,7 +25,7 @@ const a = room.addPlayer('A');
 const b = room.addPlayer('B');
 assert.ok(a.entityId !== b.entityId, 'entityIds únicos');
 assert.ok(a.weaponState, 'joined incluye weaponState');
-assert.strictEqual(a.weaponState.weapons.length, 1, 'arma inicial');
+assert.strictEqual(a.weaponState.weapons.length, 2, 'armas iniciales');
 assert.strictEqual(a.weaponState.weapons[0].equipped, true);
 assert.strictEqual(a.weaponState.weapons[0].slots[0], 'bala', 'slot 0 = bala');
 
@@ -116,18 +116,18 @@ assert.strictEqual(
 // editar un arma inexistente → estado actual sin romper
 const wsBad = room.handleWeaponEdit('A', { weaponId: 999, slots: ['bala'] });
 assert.ok(wsBad);
-assert.strictEqual(wsBad.weapons.length, 1);
+assert.strictEqual(wsBad.weapons.length, 2);
 
 // crear arma con id propuesto
-const wsNew = room.handleWeaponCreate('A', { weaponId: 1, name: 'Scatter' });
-assert.strictEqual(wsNew.weapons.length, 2);
-assert.strictEqual(wsNew.weapons[1].id, 1);
-assert.strictEqual(wsNew.weapons[1].name, 'Scatter');
+const wsNew = room.handleWeaponCreate('A', { weaponId: 2, name: 'Scatter' });
+assert.strictEqual(wsNew.weapons.length, 3);
+assert.strictEqual(wsNew.weapons[2].id, 2);
+assert.strictEqual(wsNew.weapons[2].name, 'Scatter');
 
 // equipar la nueva
-const wsEq = room.handleWeaponEquip('A', { weaponId: 1 });
-assert.strictEqual(wsEq.weapons.find((w: any) => w.equipped).id, 1);
-assert.strictEqual(playerA.equippedWeapon.id, 1);
+const wsEq = room.handleWeaponEquip('A', { weaponId: 2 });
+assert.strictEqual(wsEq.weapons.find((w: any) => w.equipped).id, 2);
+assert.strictEqual(playerA.equippedWeapon.id, 2);
 
 // --------------------------------------------------------- eventos: flotantes
 flush(); // limpia eventos pendientes

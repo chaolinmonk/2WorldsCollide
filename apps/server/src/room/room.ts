@@ -114,9 +114,7 @@ export class Room {
     const player = g.addPlayer(x, y, makeVirtualControls());
     this.players.set(playerId, player);
 
-    // Arma inicial del jugador (bala en slot 0, equipada)
-    const weapon = g.createWeapon('Pistola', player);
-    if (weapon) g.equipWeapon(weapon, player);
+    // Armas iniciales: addPlayer() ya crea 2 armas por defecto.
 
     this.pendingEvents.push({ type: 'playerJoined', entityId: player.id });
     // forzar keyframe de bloques en el próximo snapshot para que el que entra
@@ -348,7 +346,10 @@ export class Room {
           facing: e.facing,
           flash: r2(Math.max(0, e.flash || 0)),
           onGround: !!e.onGround,
-          weaponId: e.equippedWeapon ? e.equippedWeapon.id : null
+          weaponId: e.equippedWeapon ? e.equippedWeapon.id : null,
+          constructionPoints: r2(e.constructionPoints || 0),
+          xp: r2(e.xp || 0),
+          level: e.level || 1
         });
       } else if (e instanceof E.Enemy) {
         enemies.push({
