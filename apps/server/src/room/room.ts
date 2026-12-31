@@ -271,6 +271,7 @@ export class Room {
         id: w.id,
         name: w.name,
         icon: w.icon,
+        spriteSheet: w.spriteSheet || null,
         equipped: player.equippedWeapon === w,
         slots: ids(w.slots),
         upgradeSlots: ids(w.upgradeSlots)

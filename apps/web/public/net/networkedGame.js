@@ -681,6 +681,7 @@
         }
         w.ownerPlayer = p;
         w.icon = wd.icon;
+        if (wd.spriteSheet) w.spriteSheet = wd.spriteSheet;
         // los renombres son LOCALES: conservar el nombre propio si existe
         w.name = oldNames.has(wd.id) ? oldNames.get(wd.id) : wd.name;
         w.slots = hydrateSlots(wd.slots);
