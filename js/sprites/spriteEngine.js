@@ -118,7 +118,7 @@ class Animator {
     }
   }
 
-  play(name, restart = false) {
+  play(name, restart = false, opts = null) {
     if (!this.sheet || !name) return false;
     if (this.currentName === name && !restart) return false;
     const anim = this.sheet.animations[name];
@@ -129,6 +129,8 @@ class Animator {
     this.dir = 1;
     this.time = 0;
     this.finished = false;
+    // override opcional (ej. sincronizar disparo con cadencia)
+    this._fpsOverride = (opts && opts.fps) ? opts.fps : null;
     return true;
   }
 
@@ -139,9 +141,11 @@ class Animator {
     // Avanza frames (con tope de seguridad por frames muy largos)
     let guard = 0;
     while (guard++ < 64) {
-      const dur = this.current.durations
-        ? this.current.durations[this.framePos]
-        : this.current.frameDur;
+      const dur = this._fpsOverride
+        ? (1 / this._fpsOverride)
+        : (this.current.durations
+          ? this.current.durations[this.framePos]
+          : this.current.frameDur);
       if (this.time < dur) break;
       this.time -= dur;
       this._nextFrame();
@@ -301,6 +305,15 @@ SpriteEngine._FALLBACKS = {
     animations: {
       idle: { frames: [0, 1, 2, 3], fps: 6, loop: true, pingpong: true }
     }
+  },
+  'enchanted-nail': {
+    image: 'assets/sprites/weapons/EnchantedNail.png',
+    frameWidth: 32, frameHeight: 32, columns: 4,
+    default: 'idle',
+    animations: {
+      idle: { frames: [1], fps: 1, loop: true },
+      shoot: { frames: [0, 1, 2, 3], fps: 8, loop: false, next: 'idle' }
+    }
   }
 };
 
@@ -310,5 +323,6 @@ const SPRITES = new SpriteEngine({
   'enemy-walker': 'js/sprites/enemy-walker.json',
   'enemy-flyer': 'js/sprites/enemy-flyer.json',
   bullet: 'js/sprites/bullet.json',
-  weapon: 'js/sprites/weapon.json'
+  weapon: 'js/sprites/weapon.json',
+  'enchanted-nail': 'js/sprites/enchanted-nail.json'
 });

@@ -121,6 +121,7 @@ class Game {
 
       // Arma inicial: nace con una 'bala' en el slot 0 (sin ella no dispara)
       const initial = this.createWeapon('Pistola');
+      if (initial) initial.spriteSheet = 'enchanted-nail';
       this.equipWeapon(initial);
       this.createWeapon('Pistola 2');
     }
@@ -165,7 +166,7 @@ class Game {
     // Armas iniciales por defecto (2)
     if (p.weapons.length === 0) {
       const w1 = this.createWeapon('Pistola', p);
-      if (w1) this.equipWeapon(w1, p);
+      if (w1) { w1.spriteSheet = 'enchanted-nail'; this.equipWeapon(w1, p); }
       this.createWeapon('Pistola 2', p);
     }
     return p;
@@ -267,6 +268,12 @@ class Game {
     weapon.ownerPlayer = p;
     weapon.syncFromSlots();
     p.stats.addAll(weapon.upgradeMods);
+    // Sprite del arma equipada (por defecto 'weapon')
+    if (typeof SPRITES !== 'undefined' && SPRITES.createAnimator) {
+      const sheet = weapon.spriteSheet || 'weapon';
+      p.weaponSprite = SPRITES.createAnimator(sheet);
+      p._weaponSpriteSheet = sheet;
+    }
   }
 
   /** Llamar tras editar slots: recalcula triggers/mejoras del arma

@@ -1,0 +1,11 @@
+{
+  "image": "assets/sprites/weapons/EnchantedNail.png",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "columns": 4,
+  "default": "idle",
+  "animations": {
+    "idle": { "frames": [1], "fps": 1, "loop": true },
+    "shoot": { "frames": [0, 1, 2, 3], "fps": 8, "loop": false, "next": "idle" }
+  }
+}

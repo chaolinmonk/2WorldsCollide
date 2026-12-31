@@ -189,7 +189,11 @@ class Player extends Entity {
 
     // Disparo desde los hombros hacia el mouse (coordenadas de mundo)
     if (controls.isMouseDown(0) && aimLen > 0 && this.equippedWeapon) {
-      this.equippedWeapon.fire(game, sp.x, sp.y, this.aimAngle);
+      const fired = this.equippedWeapon.fire(game, sp.x, sp.y, this.aimAngle);
+      if (fired && this.weaponSprite && this.weaponSprite.sheet && this.weaponSprite.sheet.animations && this.weaponSprite.sheet.animations.shoot) {
+        const cd = Math.max(0.05, this.equippedWeapon.cooldown || this.stats.get('fireCooldown') || 0.2);
+        this.weaponSprite.play('shoot', true, { fps: 4 / cd });
+      }
     }
 
     // Colocar bloque con click derecho (cooldown configurable)
