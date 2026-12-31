@@ -192,8 +192,8 @@ class Player extends Entity {
       const cosA = Math.cos(this.aimAngle);
       const sinA = Math.sin(this.aimAngle);
       const signY = cosA < 0 ? -1 : 1; // espejo cuando apunta a la izquierda
-      const muzzleFwd = 16;
-      const muzzleUp = 22; // punta del arma (offset local desde hombro)
+      const muzzleFwd = 32;
+      const muzzleUp = -6; // punta del arma (offset local desde hombro)
       const mx = sp.x + cosA * muzzleFwd - sinA * (muzzleUp * signY);
       const my = sp.y + sinA * muzzleFwd + cosA * (muzzleUp * signY);
       const fired = this.equippedWeapon.fire(game, mx, my, this.aimAngle);
