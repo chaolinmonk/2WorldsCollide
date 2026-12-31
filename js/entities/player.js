@@ -105,8 +105,8 @@ class Player extends Entity {
     // chocar con pared/bloque y saltar: no acumula velocidad desde 0).
     this.vx = targetVx;
 
-    // Coyote time: permite saltar en los primeros 50ms al caer
-    if (this.onGround) this.coyoteTimer = 0.05;
+    // Coyote time: permite saltar en los primeros 100ms al caer
+    if (this.onGround) this.coyoteTimer = 0.1;
     else this.coyoteTimer -= dt;
 
     // Salto
