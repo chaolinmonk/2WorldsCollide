@@ -100,7 +100,7 @@ class Player extends Entity {
     const ctrlHeld = keys.has('ControlLeft') || keys.has('ControlRight');
     const maxSpeed = this.stats.get('moveSpeed') * (ctrlHeld ? 0.5 : 1);
     const targetVx = dx * maxSpeed;
-    const accel = 1800; // px/s^2
+    const accel = 900; // px/s^2 (suave, para no descalibrar saltos al escalar)
     if (this.vx < targetVx) this.vx = Math.min(targetVx, this.vx + accel * dt);
     else if (this.vx > targetVx) this.vx = Math.max(targetVx, this.vx - accel * dt);
 
