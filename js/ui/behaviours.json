@@ -68,5 +68,14 @@
       "amplitude": 40,
       "wavelength": 50
     }
+  },
+  {
+    "id": "gravity",
+    "kind": "behaviour",
+    "name": "Gravedad: cae como el jugador (arco balístico)",
+    "icon": "GV",
+    "behaviour": {
+      "type": "gravity"
+    }
   }
 ]

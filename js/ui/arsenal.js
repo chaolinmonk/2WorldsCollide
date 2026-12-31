@@ -62,6 +62,8 @@ function buildBehaviour(spec) {
         (g, self) => (g.primaryTarget ? g.primaryTarget(self) : g.player),
         { range: spec.range ?? 350, strength: spec.strength ?? 2200 }
       );
+    case 'gravity':
+      return new Gravity({ gravity: spec.gravity });
     case 'orbit':
       return new Orbit(spec.x ?? null, spec.y ?? null, {
         radius: spec.radius,
@@ -161,7 +163,8 @@ const _DEFAULT_BEHAVIOURS = [
   { id: 'homing', kind: 'behaviour', name: 'Persecucion (homing): va al enemigo mas cercano', icon: 'HM', behaviour: { type: 'seek', target: 'nearestEnemy' } },
   { id: 'gravity-homing', kind: 'behaviour', name: 'Homing gravitacional (hoyo negro): atraccion suave, mas fuerte de cerca', icon: 'GH', behaviour: { type: 'gravityHoming', target: 'nearestEnemy', range: 350, strength: 2200 } },
   { id: 'orbitb', kind: 'behaviour', name: 'Orbita en espiral desde el disparo', icon: 'OR', behaviour: { type: 'orbit', x: null, y: null, spiral: true } },
-  { id: 'zigzag-homing', kind: 'behaviour', name: 'Homing zigzagueante', icon: 'ZH', behaviour: { type: 'wave', base: { type: 'seek', target: 'nearestEnemy' }, amplitude: 40, wavelength: 50 } }
+  { id: 'zigzag-homing', kind: 'behaviour', name: 'Homing zigzagueante', icon: 'ZH', behaviour: { type: 'wave', base: { type: 'seek', target: 'nearestEnemy' }, amplitude: 40, wavelength: 50 } },
+  { id: 'gravity', kind: 'behaviour', name: 'Gravedad: cae como el jugador (arco balistico)', icon: 'GV', behaviour: { type: 'gravity' } }
 ];
 
 const _rawBehaviours = loadJsonSync('js/ui/behaviours.json') || _DEFAULT_BEHAVIOURS;
