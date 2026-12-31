@@ -38,6 +38,7 @@ class Player extends Entity {
     this.vy = 0;
     this.onGround = false;
     this.jumpSpeed = 620;
+    this.coyoteTimer = 0; // permite saltar justo tras caer (ms/seg window)
     this.blockPlaceCooldown = 0;   // timer interno
     this.blockPlaceDelay = 0.2;     // segundos entre colocaciones (0.05 = 50ms)
 
@@ -104,11 +105,16 @@ class Player extends Entity {
     // chocar con pared/bloque y saltar: no acumula velocidad desde 0).
     this.vx = targetVx;
 
+    // Coyote time: permite saltar en los primeros 50ms al caer
+    if (this.onGround) this.coyoteTimer = 0.05;
+    else this.coyoteTimer -= dt;
+
     // Salto
     const wantsJump = keys.has('KeyW') || keys.has('ArrowUp') || keys.has('Space');
-    if (wantsJump && this.onGround) {
+    if (wantsJump && (this.onGround || this.coyoteTimer > 0)) {
       this.vy = -this.jumpSpeed;
       this.onGround = false;
+      this.coyoteTimer = 0;
     }
 
     // Gravedad
