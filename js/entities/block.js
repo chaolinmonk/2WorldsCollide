@@ -136,7 +136,9 @@ class Block extends Entity {
     const existing = game.blockGrid.get(key);
     if (existing && existing !== this) return;
 
-    // Probar si en esa celda tendría soporte de vecino estático
+    // Probar si en esa celda tendría soporte de vecino estático (o bloque
+    // estático justo debajo por contacto: cubre el caso de apoyarse sobre
+    // otro bloque estático aunque el redondeo de grilla no coincida).
     const neighbors = [
       [gx - 1, gy],
       [gx + 1, gy],
@@ -146,7 +148,7 @@ class Block extends Entity {
     const hasSupport = neighbors.some(([nx, ny]) => {
       const b = game.getBlockAtGrid(nx, ny);
       return b && b !== this && b.alive && b.static;
-    });
+    }) || this.hasStaticBlockBelow(game);
     if (hasSupport) {
       this.snapToGrid(game);
     }
@@ -167,8 +169,9 @@ class Block extends Entity {
                       (alignedY < 0.01 || Math.abs(alignedY - 16) < 0.01);
     if (!isAligned) return false;
 
-    // Si al menos un vecino (4 lados) es estático => estático
-    return this.hasStaticNeighbor(game);
+    // Si al menos un vecino (4 lados) es estático, o hay bloque estático
+    // justo debajo por contacto => estable.
+    return this.hasStaticNeighbor(game) || this.hasStaticBlockBelow(game);
   }
 
   snapToGrid(game) {
@@ -188,6 +191,8 @@ class Block extends Entity {
     if (!existing || existing === this) {
       game.blockGrid.set(key, this);
       this._gridKey = key;
+      // Al estabilizarse recupera vida al 100% (y deja de generar deltas de hp).
+      this.hp = this.maxHp;
     } else {
       // Celda ocupada: quedarse dinámico
       this.static = false;
@@ -294,6 +299,19 @@ class Block extends Entity {
     if (bottom >= floorY - tol) return true;
     for (const o of game.blocks) {
       if (o === this || !o.alive) continue;
+      if (bottom < o.top - tol || bottom > o.top + tol) continue;
+      if (this.right <= o.left || this.left >= o.right) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /** ¿Hay un BLOQUE ESTÁTICO justo debajo? (soporte real para asentarse) */
+  hasStaticBlockBelow(game) {
+    const tol = 1;
+    const bottom = this.bottom;
+    for (const o of game.blocks) {
+      if (o === this || !o.alive || !o.static) continue;
       if (bottom < o.top - tol || bottom > o.top + tol) continue;
       if (this.right <= o.left || this.left >= o.right) continue;
       return true;

@@ -273,6 +273,7 @@ class BulletEngine {
     }
 
     // ---- 1) bala ↔ bala: daño cruzado de penetración ----
+    const friendlyFire = game.friendlyFire === true;
     for (let i = 0; i < bullets.length; i++) {
       const a = bullets[i];
       if (!a.alive) continue;
@@ -283,6 +284,8 @@ class BulletEngine {
         if (a.spawnGroup === b.spawnGroup) continue;
         // Ambas recién nacidas: gracia para separarse del punto de spawn
         if (a.age < BULLET_SPAWN_GRACE && b.age < BULLET_SPAWN_GRACE) continue;
+        // Balas del mismo bando (jugador) no se anulan entre sí salvo PvP.
+        if (a.owner === 'player' && b.owner === 'player' && !friendlyFire) continue;
         if (!a.intersects(b)) continue;
 
         // Cada una recibe la penetración de la otra (valores pre-impacto)
@@ -302,7 +305,6 @@ class BulletEngine {
     //   - selfDamage (bala que daña también a su dueño), o
     //   - fuego amigo (game.friendlyFire): solo contra OTROS jugadores
     //     (bullet.sourcePlayer = quien disparó; nunca se daña a sí mismo).
-    const friendlyFire = game.friendlyFire === true;
     for (const bullet of bullets) {
       if (!bullet.alive) continue;
 
